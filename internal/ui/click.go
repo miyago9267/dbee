@@ -85,7 +85,7 @@ func (a App) press(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 	changed := false
 	if n < 2 || !a.harmful(r) {
 		var model tea.Model
-		model, cmd, changed = a.dispatchPress(r, m)
+		model, cmd, changed = a.dispatchPress(r, m, n)
 		a = model.(App)
 	}
 	if changed || a.ov.kind != before {
@@ -95,7 +95,7 @@ func (a App) press(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 }
 
 // dispatchPress 回傳 changed=true 表示這一下讓圖層改變（連線、切庫、執行等），呼叫端據此立 guard。
-func (a App) dispatchPress(r region, m tea.MouseMsg) (App, tea.Cmd, bool) {
+func (a App) dispatchPress(r region, m tea.MouseMsg, n int) (App, tea.Cmd, bool) {
 	var model tea.Model
 	var cmd tea.Cmd
 	switch r.kind {
@@ -121,7 +121,14 @@ func (a App) dispatchPress(r region, m tea.MouseMsg) (App, tea.Cmd, bool) {
 	case regTreeRow:
 		a.setFocus(paneTree)
 		a.treeList.cur = r.idx
+		if it := a.tree[r.idx]; it.table != "" && n < 2 {
+			a.toggleExpand(it.table)
+			return a, nil, false
+		}
 		model, cmd = a.openTreeItem()
+	case regTreeCol:
+		a.setFocus(paneTree)
+		return a, nil, false
 	case regEditor, regResGrid, regPane:
 		if r.kind == regEditor {
 			a.drag = dragEditor

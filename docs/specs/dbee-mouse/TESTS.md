@@ -92,14 +92,14 @@ S=dbee; tmux new-session -d -s $S -x 100 -y 30 \
 
 | R | 條件 | 方式 | 驗證做法 | 狀態 |
 |---|---|---|---|---|
-| R5 | 單擊連線列 -> 游標、聚焦；非使用中才連線並設為使用中；使用中的列不重連 | (a)+(b) | (a) 點第 1 筆：`connList.cur==0`、`focus==paneConns`、cmd 執行後 `active==0 && sess!=nil`；**已連線時單擊 `active` 那一列：`connSeq` 不變、`sess` 是同一個物件（指標相等、未 Close）、`focus==paneConns`、沒有 connect cmd**；鍵盤 Enter 在同一列仍會重連（`connSeq` +1，與 v0.1 相同）；右鍵選單對使用中連線的「連線」為暗色（`enabled==false`）、點了無效；`ovConns` 點使用中那列：視窗關閉、`connSeq` 不變；(b) click (5,2)，pane 出現「已連線」與 `*` 標記；再 click 同一列（>400ms）狀態列沒有再次「已連線」 | [ ] |
-| R6 | 單擊資料庫列 -> 切換 | (a)+(b) | (a) 點非目前資料庫，`schema.Current` 變為該庫；點目前資料庫不送 `loadSchema`；(b) click 該列，狀態列「已切換到 …」 | [ ] |
-| R7 | 單擊資料表 -> 選取並展開／收合 | (a)+(b) | (a) 點表：`treeList.cur` 指向該表、`expanded[t]==true`；再點一次（>400ms）收合；(b) click 表列，capture 出現縮排欄位 | [ ] |
-| R8 | 雙擊資料表 -> 預覽 SELECT，編輯區不變 | (a)+(b) | (a) 兩次點擊間隔 100ms：執行的語句 == `SELECT * FROM <表> LIMIT 100`，`ed.Value()` 前後相同，`expanded` 僅被第一下切換一次；(b) `dclick` 後結果區出現資料，編輯區內容不變 | [ ] |
-| R9 | 展開時顯示暗色縮排欄位 | (a) | 展開後 `treeRows()` 含該表所有欄位、類型為欄位列；`View()` 該列有縮排；↑↓ 游標不停在欄位列；點欄位列：只聚焦、不改 `treeList.cur` | [ ] |
-| R10 | 左欄滾輪捲動、不動游標 | (a)+(b) | (a) 填 100 張表，wheel down：`treeList.top` +3、`cur` 不變，上限 clamp；(b) `wheel 65` 後 capture 的第一列變了 | [ ] |
-| R11 | 連線／資料庫列雙擊不重複動作 | (a) | 在 `now` 注入下連點兩次同一連線列：只產生一個 connect cmd（`connSeq` 只 +1）；資料庫列同理只一個 `loadSchema` | [ ] |
-| R54 | 展開表後鍵盤與滾輪的可見性與 clamp | (a) | 造一張欄位數 > 窗格高度的表，展開，並讓它在游標上方：連按 `down` 到最後一項再連按 `up` 回第一項，每一步 `rowOf(treeList.cur)` 都落在 `[treeList.top, top+h)`（即 `treeRows()` 的可見視窗）；游標下方再展開另一張大表，結果相同；`WindowSizeMsg` 縮小高度、schema 重載（含展開集合改變）後同一斷言成立；滾輪 down 連續捲到底：`top == max(totalRows-h, 0)`、最後一個顯示列可見、再多滾不超過；wheel up 回到 `top==0`；點擊命中：展開表之下的資料表列，點擊選到的是該畫面列的項目（不是依項目索引推算的列）；沒有展開表時 `top`、`cur` 的軌跡與 v0.1 逐步相同 | [ ] |
+| R5 | 單擊連線列 -> 游標、聚焦；非使用中才連線並設為使用中；使用中的列不重連 | (a)+(b) | (a) 點第 1 筆：`connList.cur==0`、`focus==paneConns`、cmd 執行後 `active==0 && sess!=nil`；**已連線時單擊 `active` 那一列：`connSeq` 不變、`sess` 是同一個物件（指標相等、未 Close）、`focus==paneConns`、沒有 connect cmd**；鍵盤 Enter 在同一列仍會重連（`connSeq` +1，與 v0.1 相同）；右鍵選單對使用中連線的「連線」為暗色（`enabled==false`）、點了無效；`ovConns` 點使用中那列：視窗關閉、`connSeq` 不變；(b) click (5,2)，pane 出現「已連線」與 `*` 標記；再 click 同一列（>400ms）狀態列沒有再次「已連線」 | [ ] (a) 部分（T6：左欄單擊與不重連；選單、ovConns 待 T9/T11），(b) tmux 待 T13 |
+| R6 | 單擊資料庫列 -> 切換 | (a)+(b) | (a) 點非目前資料庫，`schema.Current` 變為該庫；點目前資料庫不送 `loadSchema`；(b) click 該列，狀態列「已切換到 …」 | [x] (a) 完成（T6），(b) tmux 待 T13 |
+| R7 | 單擊資料表 -> 選取並展開／收合 | (a)+(b) | (a) 點表：`treeList.cur` 指向該表、`expanded[t]==true`；再點一次（>400ms）收合；(b) click 表列，capture 出現縮排欄位 | [x] (a) 完成（T6），(b) tmux 待 T13 |
+| R8 | 雙擊資料表 -> 預覽 SELECT，編輯區不變 | (a)+(b) | (a) 兩次點擊間隔 100ms：執行的語句 == `SELECT * FROM <表> LIMIT 100`，`ed.Value()` 前後相同，`expanded` 僅被第一下切換一次；(b) `dclick` 後結果區出現資料，編輯區內容不變 | [x] (a) 完成（T6），(b) tmux 待 T13 |
+| R9 | 展開時顯示暗色縮排欄位 | (a) | 展開後 `treeRows()` 含該表所有欄位、類型為欄位列；`View()` 該列有縮排；↑↓ 游標不停在欄位列；點欄位列：只聚焦、不改 `treeList.cur` | [x] (a) 完成（T6），(b) tmux 待 T13 |
+| R10 | 左欄滾輪捲動、不動游標 | (a)+(b) | (a) 填 100 張表，wheel down：`treeList.top` +3、`cur` 不變，上限 clamp；(b) `wheel 65` 後 capture 的第一列變了 | [x] (a) 完成（T6），(b) tmux 待 T13 |
+| R11 | 連線／資料庫列雙擊不重複動作 | (a) | 在 `now` 注入下連點兩次同一連線列：只產生一個 connect cmd（`connSeq` 只 +1）；資料庫列同理只一個 `loadSchema` | [x] (a) 完成（T6），(b) tmux 待 T13 |
+| R54 | 展開表後鍵盤與滾輪的可見性與 clamp | (a) | 造一張欄位數 > 窗格高度的表，展開，並讓它在游標上方：連按 `down` 到最後一項再連按 `up` 回第一項，每一步 `rowOf(treeList.cur)` 都落在 `[treeList.top, top+h)`（即 `treeRows()` 的可見視窗）；游標下方再展開另一張大表，結果相同；`WindowSizeMsg` 縮小高度、schema 重載（含展開集合改變）後同一斷言成立；滾輪 down 連續捲到底：`top == max(totalRows-h, 0)`、最後一個顯示列可見、再多滾不超過；wheel up 回到 `top==0`；點擊命中：展開表之下的資料表列，點擊選到的是該畫面列的項目（不是依項目索引推算的列）；沒有展開表時 `top`、`cur` 的軌跡與 v0.1 逐步相同 | [x] (a) 完成（T6），(b) tmux 待 T13 |
 
 ### 結果區
 

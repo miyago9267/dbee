@@ -14,6 +14,7 @@ const (
 	regResGrid
 	regEditor
 	regPane
+	regTreeCol
 	regOverlayBox
 	regHistRow
 	regOutside
@@ -72,7 +73,15 @@ func (a App) regions() []region {
 		}
 	}
 	rows(l.conns, a.connList.top, len(a.conns), regConnRow)
-	rows(l.tree, a.treeList.top, len(a.tree), regTreeRow)
+	in, top := l.tree.inner(), a.treeList.top
+	trs := a.treeRows()
+	for i := 0; i < in.h && top+i < len(trs); i++ {
+		kind, idx := regTreeRow, trs[top+i].item
+		if trs[top+i].col >= 0 {
+			kind, idx = regTreeCol, top+i
+		}
+		rs = append(rs, region{rect{in.x, in.y + i, in.w, 1}, kind, idx})
+	}
 	rs = append(rs, region{l.res.inner(), regResGrid, 0}, region{l.edit.inner(), regEditor, 0})
 	for i, r := range []rect{l.conns, l.tree, l.edit, l.res} {
 		rs = append(rs, region{r, regPane, i})

@@ -48,6 +48,7 @@ type App struct {
 	schema   *db.Schema
 	tree     []treeItem
 	treeList list
+	expanded map[string]bool // 展開欄位的資料表；唯讀共用，改動時整份複製
 	cat      *catalog
 
 	ed  editor.Model
@@ -211,7 +212,7 @@ func (a *App) resize() {
 		a.res.fix()
 	}
 	a.connList.fix(l.conns.h - 2)
-	a.treeList.fix(l.tree.h - 2)
+	a.treeFix()
 }
 
 // Update 實作 tea.Model。
@@ -336,7 +337,8 @@ func (a App) key(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case paneTree:
 		switch s {
 		case "up", "down":
-			a.treeList.move(map[string]int{"up": -1, "down": 1}[s], len(a.tree), l.tree.h-2)
+			a.treeList.cur = min(max(a.treeList.cur+map[string]int{"up": -1, "down": 1}[s], 0), max(len(a.tree)-1, 0))
+			a.treeFix()
 		case "enter":
 			return a.openTreeItem()
 		}
@@ -525,7 +527,7 @@ func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 		case paneConns, paneTree:
 			lst, n := &a.connList, len(a.conns)
 			if p.p == paneTree {
-				lst, n = &a.treeList, len(a.tree)
+				lst, n = &a.treeList, a.totalRows()
 			}
 			if isWheel {
 				lst.top = min(max(lst.top+wheelDelta(mo), 0), max(n-(p.r.h-2), 0))
@@ -602,7 +604,7 @@ func (a App) connected(m connectedMsg) (tea.Model, tea.Cmd) {
 	if a.sess != nil {
 		a.sess.Close()
 	}
-	a.sess, a.active, a.schema, a.tree = m.sess, m.idx, nil, nil
+	a.sess, a.active, a.schema, a.tree, a.expanded = m.sess, m.idx, nil, nil, nil
 	a.cat.set(nil, m.sess.Dialect())
 	a.ed.SetDialect(m.sess.Dialect())
 	a.setStatus("已連線："+a.conns[m.idx].Name+"，載入 schema…", false)
@@ -650,11 +652,9 @@ func (a App) schemaLoaded(m schemaMsg) (tea.Model, tea.Cmd) {
 			a.tree = append(a.tree, treeItem{db: d, table: t})
 		}
 	}
+	a.pruneExpanded()
 	a.treeList.top = 0
-	a.treeList.fix(0)
-	if l, ok := a.layout(); ok {
-		a.treeList.fix(l.tree.h - 2)
-	}
+	a.treeFix()
 	msg := fmt.Sprintf("已連線：%s（%s，%d 張表）", a.conns[a.active].Name, m.sc.Current, len(m.sc.Tables))
 	if m.used != "" {
 		msg = "已切換到 " + m.used

@@ -64,17 +64,23 @@ func (a App) connLines(w int) []string {
 
 func (a App) treeLines(w int) []string {
 	var out []string
-	for i, it := range a.tree {
+	for _, tr := range a.treeRows() {
+		it := a.tree[tr.item]
 		var l string
 		switch {
+		case tr.col >= 0:
+			out = append(out, dim.Render("      "+a.schema.Tables[it.table][tr.col]))
+			continue
+		case it.table != "" && a.expanded[it.table]:
+			l = "  - " + it.table
 		case it.table != "":
-			l = "    " + it.table
+			l = "  + " + it.table
 		case a.schema != nil && it.db == a.schema.Current:
 			l = "- " + it.db
 		default:
 			l = "+ " + it.db
 		}
-		if i == a.treeList.cur && a.focus == paneTree {
+		if tr.item == a.treeList.cur && a.focus == paneTree {
 			l = reverse.Render(fit(l, w))
 		}
 		out = append(out, l)
