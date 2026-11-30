@@ -1,9 +1,14 @@
+unexport GOROOT
+
 GO ?= $(shell command -v go || echo $(HOME)/.local/go/bin/go)
 
-.PHONY: test build install
+.PHONY: test test-short build install
 
 test:
 	$(GO) test ./...
+
+test-short:
+	$(GO) test -short ./...
 
 build:
 	$(GO) build -o bin/dbee ./cmd/dbee

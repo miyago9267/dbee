@@ -3,10 +3,16 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"sync"
 	"time"
 
-	_ "github.com/go-sql-driver/mysql"
+	"github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/miyago9267/dbee/internal/config"
@@ -16,6 +22,9 @@ import (
 // Value 是單一儲存格；nil 代表 NULL。
 type Value = *string
 
+// ErrSessionReset 表示連線因取消而斷掉並已重連，USE 以外的 session 狀態（SET、交易）已清除。
+var ErrSessionReset = errors.New("session 已重置：連線已重建，目前資料庫已恢復，SET 與交易狀態已清除")
+
 // Result 是一次語句執行的結果。
 type Result struct {
 	Columns      []string
@@ -24,6 +33,7 @@ type Result struct {
 	IsQuery      bool // false 表示寫入類語句，看 RowsAffected
 	RowsAffected int64
 	Duration     time.Duration
+	SessionReset bool // 執行過程中連線被重建，見 ErrSessionReset
 }
 
 // Schema 是目前連線的資料庫與資料表結構。
@@ -48,7 +58,121 @@ type Session interface {
 	Close() error
 }
 
+type session struct {
+	mu     sync.Mutex
+	c      config.Connection
+	d      sqlparse.Dialect
+	db     *sql.DB
+	conn   *sql.Conn
+	connID int64  // MySQL CONNECTION_ID()，取消時用來 KILL QUERY
+	curDB  string // MySQL 目前資料庫，重連後恢復
+}
+
 // Open 依 c.Type 開啟連線並回傳 Session。
 func Open(ctx context.Context, c config.Connection) (Session, error) {
-	return nil, errors.New("not implemented")
+	s := &session{c: c}
+	switch c.Type {
+	case "mysql":
+		s.d = sqlparse.MySQL
+	case "postgres":
+		s.d = sqlparse.Postgres
+	default:
+		return nil, fmt.Errorf("不支援的連線類型 %q", c.Type)
+	}
+	var err error
+	if s.db, err = s.openDB(c.URL); err == nil {
+		err = s.connect(ctx)
+	}
+	if err != nil {
+		if s.db != nil {
+			s.db.Close()
+		}
+		return nil, s.wrap(err)
+	}
+	return s, nil
+}
+
+func (s *session) openDB(u string) (*sql.DB, error) {
+	if s.d == sqlparse.Postgres {
+		return sql.Open("pgx", u)
+	}
+	cfg, err := mysql.ParseDSN(u)
+	if err != nil {
+		return nil, err
+	}
+	cfg.MultiStatements = false
+	conn, err := mysql.NewConnector(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return sql.OpenDB(conn), nil
+}
+
+// connect 在 s.db 上取得新的固定連線；MySQL 並記下 CONNECTION_ID() 與目前資料庫。
+func (s *session) connect(ctx context.Context) error {
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	if s.d == sqlparse.MySQL {
+		var cur sql.NullString
+		if err := conn.QueryRowContext(ctx, "SELECT CONNECTION_ID(), DATABASE()").Scan(&s.connID, &cur); err != nil {
+			conn.Close()
+			return err
+		}
+		s.curDB = cur.String
+	}
+	s.conn = conn
+	return nil
+}
+
+func (s *session) Dialect() sqlparse.Dialect { return s.d }
+
+func (s *session) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.conn != nil {
+		s.conn.Close()
+	}
+	return s.db.Close()
+}
+
+// wrap 把 driver 錯誤轉成已遮蔽 url 與密碼的新錯誤。
+func (s *session) wrap(err error) error {
+	return errors.New(Sanitize(err.Error(), s.c))
+}
+
+// Sanitize 把 msg 中的完整 url、密碼原文與 URL 編碼後的密碼換成 ***。
+func Sanitize(msg string, c config.Connection) string {
+	var pairs []string
+	add := func(s string) {
+		if s != "" {
+			pairs = append(pairs, s, "***")
+		}
+	}
+	add(c.URL)
+	if pw := password(c); pw != "" {
+		add(url.QueryEscape(pw))
+		add(url.PathEscape(pw))
+		add(strings.TrimPrefix(url.UserPassword("", pw).String(), ":"))
+		add(pw)
+	}
+	if len(pairs) == 0 {
+		return msg
+	}
+	return strings.NewReplacer(pairs...).Replace(msg)
+}
+
+func password(c config.Connection) string {
+	switch c.Type {
+	case "mysql":
+		if cfg, err := mysql.ParseDSN(c.URL); err == nil {
+			return cfg.Passwd
+		}
+	case "postgres":
+		if cfg, err := pgconn.ParseConfig(c.URL); err == nil {
+			return cfg.Password
+		}
+	}
+	return ""
 }
