@@ -159,8 +159,8 @@ S=dbee; tmux new-session -d -s $S -x 100 -y 30 \
 
 | R | 條件 | 方式 | 驗證做法 | 狀態 |
 |---|---|---|---|---|
-| R45 | 拖曳分隔線與最小尺寸 | (a)+(b) | (a) 在 x=lw-1 press -> motion 到 x=40 -> release：`layout().conns.w` 對應變大；拖到 x=3：左欄寬 = 20；拖到 x=w-2：右側寬 = 30；水平分隔線拖到最上與最下：編輯區與結果區各 >= 5；press 的 offset 使第一個 motion 不跳動；(b) 用 `drag` 從 (25,5) 到 (45,5)，capture 看出左欄變寬 | [ ] |
-| R46 | 存檔、還原、視窗小時自動縮小 | (a)+(b) | (a) 拖完 release：`$XDG_STATE_HOME/dbee/ui.json` 存在、內容符合格式、`stat` 權限 0600、目錄 0700；新 `App` 讀回後 `layout()` 相同；視窗從 160 縮到 60：有效寬 clamp、ui.json 沒被改寫；再放大回到原比例；壞 JSON、`version:2`、比例 `1.5` 或 `NaN`：忽略並用預設；(b) 拖曳後 `Ctrl+Q`、重啟，capture 的版面與拖曳後一致；`tmux resize-window -x 60` 後仍不錯位 | [ ] |
+| R45 | 拖曳分隔線與最小尺寸 | (a)+(b) | (a) 在 x=lw-1 press -> motion 到 x=40 -> release：`layout().conns.w` 對應變大；拖到 x=3：左欄寬 = 20；拖到 x=w-2：右側寬 = 30；水平分隔線拖到最上與最下：編輯區與結果區各 >= 5；press 的 offset 使第一個 motion 不跳動；(b) 用 `drag` 從 (25,5) 到 (45,5)，capture 看出左欄變寬 | [ ] (a) 完成（T5），(b) tmux 待 T13 |
+| R46 | 存檔、還原、視窗小時自動縮小 | (a)+(b) | (a) 拖完 release：`$XDG_STATE_HOME/dbee/ui.json` 存在、內容符合格式、`stat` 權限 0600、目錄 0700；新 `App` 讀回後 `layout()` 相同；視窗從 160 縮到 60：有效寬 clamp、ui.json 沒被改寫；再放大回到原比例；壞 JSON、`version:2`、比例 `1.5` 或 `NaN`：忽略並用預設；(b) 拖曳後 `Ctrl+Q`、重啟，capture 的版面與拖曳後一致；`tmux resize-window -x 60` 後仍不錯位 | [ ] (a) 完成（T5），(b) tmux 待 T13 |
 
 ### 工具列
 

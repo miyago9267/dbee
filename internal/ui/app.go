@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -65,6 +66,11 @@ type App struct {
 	guard  guard
 	drag   dragState
 	hover  hoverKey
+
+	uiPath               string
+	leftRatio, editRatio float64
+	dragOff              int
+	dragDirty            bool
 }
 
 type dragState int
@@ -72,6 +78,8 @@ type dragState int
 const (
 	dragIdle dragState = iota
 	dragEditor
+	dragResizeV
+	dragResizeH
 )
 
 // hoverKey 是滑鼠游標停留的元件（無按鍵 motion 才更新）。
@@ -108,7 +116,9 @@ type execDoneMsg struct {
 // New 建立 App：讀連線檔（不存在時從 nvim-dbee 匯入）並還原編輯區。
 func New() App {
 	a := App{active: -1, cat: &catalog{}, ed: editor.New(),
-		histPath: history.DefaultPath(), bufPath: filepath.Join(config.StateDir(), "buffer.sql")}
+		histPath: history.DefaultPath(), bufPath: filepath.Join(config.StateDir(), "buffer.sql"),
+		uiPath: filepath.Join(config.StateDir(), "ui.json")}
+	a.leftRatio, a.editRatio = loadUI(a.uiPath)
 	a.ed.SetCompletionSource(a.cat.complete)
 	a.ed.Blur()
 	a.loadConns()
@@ -178,8 +188,14 @@ func (a App) layout() (layout, bool) {
 	}
 	bh := a.h - 2
 	lw := min(max(a.w/4, 26), 40)
-	ch := min(max(bh/3, 5), bh-5)
 	eh := min(max(bh*2/5, 5), bh-5)
+	if a.leftRatio > 0 {
+		lw = clamp(int(math.Round(a.leftRatio*float64(a.w))), 20, a.w-30)
+	}
+	if a.editRatio > 0 {
+		eh = clamp(int(math.Round(a.editRatio*float64(bh))), 5, bh-5)
+	}
+	ch := min(max(bh/3, 5), bh-5)
 	rw := a.w - lw
 	return layout{rect{0, 1, lw, ch}, rect{0, 1 + ch, lw, bh - ch}, rect{lw, 1, rw, eh}, rect{lw, 1 + eh, rw, bh - eh}}, true
 }
@@ -204,6 +220,17 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		a.w, a.h = m.Width, m.Height
 		a.resize()
+		if a.drag >= dragResizeV {
+			a.drag = dragIdle
+			if a.dragDirty {
+				a.dragDirty = false
+				return a, saveUICmd(a.uiPath, a.leftRatio, a.editRatio)
+			}
+		}
+	case uiSavedMsg:
+		if m.err != nil {
+			a.setStatus("儲存版面失敗："+m.err.Error(), true)
+		}
 	case tea.KeyPressMsg:
 		return a.key(m)
 	case tea.PasteMsg:
@@ -453,13 +480,24 @@ func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 	if isMotion || isRelease {
-		if a.drag != dragEditor {
-			return a, nil
+		switch {
+		case a.drag == dragEditor:
+			if isRelease {
+				a.drag = dragIdle
+			}
+			return a.toEditor(m, l)
+		case a.drag >= dragResizeV && mo.Button == tea.MouseLeft:
+			if isRelease {
+				save := a.dragDirty
+				a.drag, a.dragDirty = dragIdle, false
+				if save {
+					return a, saveUICmd(a.uiPath, a.leftRatio, a.editRatio)
+				}
+				return a, nil
+			}
+			a.dragDirty = a.resizeTo(mo.X, mo.Y) || a.dragDirty
 		}
-		if isRelease {
-			a.drag = dragIdle
-		}
-		return a.toEditor(m, l)
+		return a, nil
 	}
 	panes := []struct {
 		p pane

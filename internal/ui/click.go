@@ -127,6 +127,13 @@ func (a App) dispatchPress(r region, m tea.MouseMsg) (App, tea.Cmd, bool) {
 			a.drag = dragEditor
 		}
 		model, cmd = a.mouse(m)
+	case regDivV, regDivH:
+		l, _ := a.layout()
+		a.drag, a.dragOff = dragResizeV, m.Mouse().X-l.conns.w
+		if r.kind == regDivH {
+			a.drag, a.dragOff = dragResizeH, m.Mouse().Y-l.res.y
+		}
+		return a, nil, false
 	default:
 		return a, nil, false
 	}
