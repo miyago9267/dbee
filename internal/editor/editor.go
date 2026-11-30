@@ -2,8 +2,12 @@
 package editor
 
 import (
-	tea "charm.land/bubbletea/v2"
-	_ "github.com/alecthomas/chroma/v2"
+	"strings"
+
+	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v2/lexers"
+
+	"github.com/miyago9267/dbee/internal/sqlparse"
 )
 
 // Candidate 是一個補全候選。Kind 例如 keyword、table、column。
@@ -13,33 +17,111 @@ type Candidate struct{ Text, Kind string }
 type CompletionSource func(prefix string, text string, offset int) []Candidate
 
 // Model 是編輯器狀態；使用 VSCode 風格、不分模式的按鍵。
+// 文字一行一個 []rune，各行建立後不再原地修改，undo 快照因此只需複製行的切片。
 type Model struct {
-	text   string
-	cursor int
-	focus  bool
-	source CompletionSource
+	lines  [][]rune
+	cur    pos
+	anchor pos
+	sel    bool // anchor 有效；anchor == cur 時等於沒有選取
+	want   int  // 上下移動時記住的顯示欄，-1 表示未設定
+
+	top, left, w, h int
+
+	focus    bool
+	source   CompletionSource
+	comp     completion
+	dragging bool
+
+	undo, redo []snapshot
+	typing     bool // 目前處於連續打字，可合併進同一筆 undo
+	typeEnd    pos
+
+	clip     string
+	clipLine bool // clip 是整行複製，貼上時放在游標所在行之前
+
+	dialect sqlparse.Dialect
+	lexer   chroma.Lexer
+
+	// 每次內容變動時由 refresh 重建的快取。
+	dirty    bool
+	text     string
+	rowStart []int
+	classes  [][]byte
+	lexRuns  int
 }
 
 // New 建立空的編輯器。
-func New() Model { return Model{} }
+func New() Model {
+	m := Model{lines: [][]rune{{}}, want: -1, w: 80, h: 10}
+	m.SetDialect(sqlparse.MySQL)
+	return m
+}
 
 // Value 回傳全文。
 func (m Model) Value() string { return m.text }
 
-// SetValue 取代全文並把游標移到結尾。
+// SetValue 取代全文、把游標移到結尾，並清空 undo 歷史。
 func (m *Model) SetValue(s string) {
-	m.text = s
-	m.cursor = len(s)
+	m.lines = toLines(clean(s))
+	m.cur = pos{len(m.lines) - 1, len(m.lines[len(m.lines)-1])}
+	m.sel, m.typing, m.want = false, false, -1
+	m.undo, m.redo = nil, nil
+	m.comp.open = false
+	m.refresh()
+	m.top, m.left = 0, 0
+	m.ensureVisible()
 }
 
-// CursorOffset 回傳游標的 byte offset。
-func (m Model) CursorOffset() int { return m.cursor }
+// InsertText 在游標處插入文字（有選取時取代選取），可用 undo 還原。
+func (m *Model) InsertText(s string) {
+	m.insert(s)
+	m.refresh()
+	m.ensureVisible()
+}
+
+// SetSize 設定元件的總寬高（含行號）。
+func (m *Model) SetSize(w, h int) {
+	m.w, m.h = w, h
+	m.ensureVisible()
+}
+
+// SetDialect 決定語法上色使用的 lexer（MySQL 或 PostgreSQL）。
+func (m *Model) SetDialect(d sqlparse.Dialect) {
+	m.dialect = d
+	name := "mysql"
+	if d == sqlparse.Postgres {
+		name = "postgresql"
+	}
+	m.lexer = lexers.Get(name)
+	m.refresh()
+}
+
+// CursorOffset 回傳游標在 Value() 中的 byte offset。
+func (m Model) CursorOffset() int { return m.offset(m.cur) }
 
 // SelectedText 回傳選取文字；沒有選取時 ok 為 false。
-func (m Model) SelectedText() (string, bool) { return "", false }
+func (m Model) SelectedText() (string, bool) {
+	if !m.hasSel() {
+		return "", false
+	}
+	a, b := m.selRange()
+	return m.textBetween(a, b), true
+}
+
+// SelectedSpan 回傳選取範圍在 Value() 中的 byte offset 區間 [start, end)。
+func (m Model) SelectedSpan() (start, end int, ok bool) {
+	if !m.hasSel() {
+		return 0, 0, false
+	}
+	a, b := m.selRange()
+	return m.offset(a), m.offset(b), true
+}
 
 // SetCompletionSource 設定補全來源。
 func (m *Model) SetCompletionSource(s CompletionSource) { m.source = s }
+
+// CompletionOpen 回報補全視窗是否開著；父元件據此判斷 esc 是否已被補全吃掉。
+func (m Model) CompletionOpen() bool { return m.comp.open }
 
 // Focus 讓編輯器接收按鍵。
 func (m *Model) Focus() { m.focus = true }
@@ -47,8 +129,20 @@ func (m *Model) Focus() { m.focus = true }
 // Blur 讓編輯器停止接收按鍵。
 func (m *Model) Blur() { m.focus = false }
 
-// Update 處理訊息。
-func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) { return m, nil }
+func (m Model) offset(p pos) int { return m.rowStart[p.row] + len(string(m.lines[p.row][:p.col])) }
 
-// View 回傳畫面字串。
-func (m Model) View() string { return m.text }
+// refresh 重建全文字串、行起點與語法類別；每次內容變動只呼叫一次。
+func (m *Model) refresh() {
+	parts := make([]string, len(m.lines))
+	m.rowStart = make([]int, len(m.lines))
+	n := 0
+	for i, l := range m.lines {
+		parts[i] = string(l)
+		m.rowStart[i] = n
+		n += len(parts[i]) + 1
+	}
+	m.text = strings.Join(parts, "\n")
+	m.classes = tokenize(m.lexer, m.text, m.lines)
+	m.dirty = false
+	m.lexRuns++
+}
