@@ -1,0 +1,131 @@
+package ui
+
+import (
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/miyago9267/dbee/internal/history"
+)
+
+const multiClickGap = 400 * time.Millisecond
+
+// targetKey 辨識「同一個目標」：編輯區是相同的格，結果區是相同的列與欄（表頭 a=-1），其餘是 kind 加索引。
+type targetKey struct {
+	kind regionKind
+	a, b int
+}
+
+type clickState struct {
+	key targetKey
+	btn tea.MouseButton
+	at  time.Time
+	n   int
+}
+
+// guard 在讓圖層改變的左鍵 press 之後，吞掉短時間內同一格的 press，避免連點穿透到新出現的元件。
+type guard struct {
+	x, y  int
+	until time.Time
+}
+
+func (a App) clock() time.Time {
+	if a.now != nil {
+		return a.now()
+	}
+	return time.Now()
+}
+
+func (a App) targetKey(r region, mo tea.Mouse) targetKey {
+	switch r.kind {
+	case regNone:
+		return targetKey{}
+	case regEditor:
+		return targetKey{r.kind, mo.X, mo.Y}
+	case regResGrid:
+		row, col, head, ok := a.res.at(mo.X-r.r.x, mo.Y-r.r.y)
+		switch {
+		case !ok:
+			return targetKey{r.kind, -2, 0}
+		case head:
+			return targetKey{r.kind, -1, col}
+		}
+		return targetKey{r.kind, row, col}
+	}
+	return targetKey{r.kind, r.idx, 0}
+}
+
+// harmful 是重複執行會有害的目標：連線列、資料庫列、工具列「執行」。
+func (a App) harmful(r region) bool {
+	switch r.kind {
+	case regConnRow:
+		return true
+	case regTreeRow:
+		return r.idx < len(a.tree) && a.tree[r.idx].table == ""
+	case regToolbar:
+		return tbKind(r.idx) == tbRun
+	}
+	return false
+}
+
+// press 處理左鍵 press：先過穿透保護，再算多擊次數，最後依命中目標派發。
+func (a App) press(m tea.MouseMsg) (tea.Model, tea.Cmd) {
+	mo, now := m.Mouse(), a.clock()
+	if now.Before(a.guard.until) && mo.X == a.guard.x && mo.Y == a.guard.y {
+		return a, nil
+	}
+	r, ok := a.hit(mo.X, mo.Y)
+	key, n := a.targetKey(r, mo), 1
+	if c := a.clicks; ok && key.kind != regNone && c.key == key && c.btn == mo.Button && now.Sub(c.at) <= multiClickGap && c.n < 3 {
+		n = c.n + 1
+	}
+	a.clicks = clickState{key, mo.Button, now, n}
+	before := a.ov.kind
+	var cmd tea.Cmd
+	changed := false
+	if n < 2 || !a.harmful(r) {
+		var model tea.Model
+		model, cmd, changed = a.dispatchPress(r, m)
+		a = model.(App)
+	}
+	if changed || a.ov.kind != before {
+		a.guard = guard{mo.X, mo.Y, now.Add(multiClickGap)}
+	}
+	return a, cmd
+}
+
+// dispatchPress 回傳 changed=true 表示這一下讓圖層改變（連線、切庫、執行等），呼叫端據此立 guard。
+func (a App) dispatchPress(r region, m tea.MouseMsg) (App, tea.Cmd, bool) {
+	var model tea.Model
+	var cmd tea.Cmd
+	switch r.kind {
+	case regToolbar:
+		switch tbKind(r.idx) {
+		case tbRun:
+			model, cmd = a.execute()
+		case tbHist:
+			h, _ := history.Load(a.histPath, 500)
+			a.ov = overlay{kind: ovHistory, hist: h}
+			a.ov.refilter()
+			return a, nil, false
+		default:
+			return a, nil, false
+		}
+	case regConnRow:
+		a.setFocus(paneConns)
+		a.connList.cur = r.idx
+		if r.idx == a.active {
+			return a, nil, false
+		}
+		model, cmd = a.connect()
+	case regTreeRow:
+		a.setFocus(paneTree)
+		a.treeList.cur = r.idx
+		model, cmd = a.openTreeItem()
+	case regEditor, regResGrid, regPane:
+		model, cmd = a.mouse(m)
+	default:
+		return a, nil, false
+	}
+	return model.(App), cmd, cmd != nil
+}

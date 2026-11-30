@@ -1,11 +1,15 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/miyago9267/dbee/internal/db"
 )
 
 func sized(t *testing.T, a App, w, h int) App {
@@ -84,5 +88,225 @@ func TestTooSmallShowsWarningAndIgnoresMouse(t *testing.T) {
 		if a.focus != before.focus || a.connList != before.connList || a.treeList != before.treeList {
 			t.Errorf("%v 滑鼠事件不應改變 model", sz)
 		}
+	}
+}
+
+type fakeClock struct{ t time.Time }
+
+func (c *fakeClock) Now() time.Time { return c.t }
+func (c *fakeClock) add(ms int)     { c.t = c.t.Add(time.Duration(ms) * time.Millisecond) }
+
+func lclick(x, y int) tea.Msg { return tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft} }
+
+func withClock(a App) (App, *fakeClock) {
+	c := &fakeClock{t: time.Unix(1000, 0)}
+	a.now = c.Now
+	return a, c
+}
+
+// press 直接呼叫 Update，不執行回傳的 cmd。
+func press(a App, x, y int) (App, tea.Cmd) {
+	m, cmd := a.Update(lclick(x, y))
+	return m.(App), cmd
+}
+
+func TestMultiClickCount(t *testing.T) {
+	a, clk := withClock(tableApp(t, 100, 30))
+	l, _ := a.layout()
+	ex, ey := l.edit.x+3, l.edit.y+2
+	seq := func(steps []int, x, y int) []int {
+		var got []int
+		for _, ms := range steps {
+			clk.add(ms)
+			a, _ = press(a, x, y)
+			got = append(got, a.clicks.n)
+		}
+		return got
+	}
+	check := func(name string, got, want []int) {
+		t.Helper()
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s: n=%v，預期 %v", name, got, want)
+		}
+	}
+	check("100ms 連點", seq([]int{0, 100, 100, 100}, ex, ey), []int{1, 2, 3, 1})
+	check("300ms 以上一次為基準", seq([]int{1000, 300, 300}, ex, ey), []int{1, 2, 3})
+	check("超過 400ms", seq([]int{1000, 401}, ex, ey), []int{1, 1})
+	check("差一格", func() []int { x := seq([]int{1000}, ex, ey); return append(x, seq([]int{100}, ex+1, ey)...) }(), []int{1, 1})
+	// 右鍵不影響左鍵計數
+	clk.add(1000)
+	a, _ = press(a, ex, ey)
+	clk.add(50)
+	m, _ := a.Update(tea.MouseClickMsg{X: ex, Y: ey, Button: tea.MouseRight})
+	a = m.(App)
+	clk.add(50)
+	a, _ = press(a, ex, ey)
+	if a.clicks.n != 2 {
+		t.Errorf("中間夾右鍵 n=%d", a.clicks.n)
+	}
+	// 結果區：換儲存格、表頭換欄都歸 1
+	rx, ry := l.res.x+1, l.res.y+1
+	w0 := a.res.widths[0] + 1
+	clk.add(1000)
+	a, _ = press(a, rx, ry+1)
+	clk.add(50)
+	a, _ = press(a, rx, ry+2)
+	if a.clicks.n != 1 {
+		t.Errorf("換列 n=%d", a.clicks.n)
+	}
+	clk.add(1000)
+	a, _ = press(a, rx, ry)
+	clk.add(50)
+	a, _ = press(a, rx+w0, ry)
+	if a.clicks.n != 1 {
+		t.Errorf("表頭換欄 n=%d", a.clicks.n)
+	}
+	clk.add(50)
+	a, _ = press(a, rx+w0, ry)
+	if a.clicks.n != 2 {
+		t.Errorf("表頭同欄 n=%d", a.clicks.n)
+	}
+}
+
+func TestHarmfulTargets(t *testing.T) {
+	a := tableApp(t, 100, 30)
+	for _, c := range []struct {
+		r    region
+		want bool
+	}{
+		{region{kind: regConnRow}, true},
+		{region{kind: regTreeRow, idx: 0}, true},
+		{region{kind: regTreeRow, idx: 1}, false},
+		{region{kind: regToolbar, idx: int(tbRun)}, true},
+		{region{kind: regToolbar, idx: int(tbHist)}, false},
+		{region{kind: regEditor}, false},
+		{region{kind: regResGrid}, false},
+	} {
+		if got := a.harmful(c.r); got != c.want {
+			t.Errorf("harmful(%+v)=%v", c.r, got)
+		}
+	}
+}
+
+func TestConnRowClickConnectsOnceEvenIfMultiClick(t *testing.T) {
+	a, clk := withClock(newApp(t))
+	l, _ := a.layout()
+	x, y := l.conns.x+3, l.conns.y+2 // 第 2 筆連線（prod）
+	a, cmd := press(a, x, y)
+	if cmd == nil || a.connSeq != 1 || a.connList.cur != 1 || a.focus != paneConns {
+		t.Fatalf("第一下應連線：cmd=%v seq=%d cur=%d", cmd != nil, a.connSeq, a.connList.cur)
+	}
+	// 不靠 guard：清掉後再點同一列，n=2 的有害目標要被忽略
+	a.guard = guard{}
+	clk.add(100)
+	a, cmd = press(a, x, y)
+	if cmd != nil || a.connSeq != 1 || a.clicks.n != 2 {
+		t.Errorf("連點第二下不該再連線：cmd=%v seq=%d n=%d", cmd != nil, a.connSeq, a.clicks.n)
+	}
+}
+
+func TestClickActiveConnDoesNotReconnect(t *testing.T) {
+	a := connect(t, newApp(t), 0)
+	a, clk := withClock(a)
+	sess, l := a.sess, mustLayout(a)
+	clk.add(1000)
+	a, cmd := press(a, l.conns.x+3, l.conns.y+1)
+	if cmd != nil || a.connSeq != 1 || a.sess != sess || a.focus != paneConns {
+		t.Errorf("單擊使用中連線不該重連：cmd=%v seq=%d", cmd != nil, a.connSeq)
+	}
+	a = send(t, a, key("enter"))
+	if a.connSeq != 2 {
+		t.Errorf("鍵盤 Enter 仍要重連：seq=%d", a.connSeq)
+	}
+}
+
+func mustLayout(a App) layout { l, _ := a.layout(); return l }
+
+func TestDBRowClickSwitchesOnce(t *testing.T) {
+	a := connect(t, newApp(t), 0)
+	a, clk := withClock(a)
+	a.schema = &db.Schema{Current: "x", Databases: []string{"x", "y"}}
+	a.tree = []treeItem{{db: "x"}, {db: "y"}}
+	l := mustLayout(a)
+	clk.add(1000)
+	x, y := l.tree.x+3, l.tree.y+2
+	a, cmd := press(a, x, y)
+	if cmd == nil || a.treeList.cur != 1 || a.focus != paneTree {
+		t.Fatalf("第一下應切換資料庫：cmd=%v cur=%d", cmd != nil, a.treeList.cur)
+	}
+	a.guard = guard{}
+	clk.add(100)
+	if _, cmd = press(a, x, y); cmd != nil {
+		t.Error("連點第二下不該再切換")
+	}
+	// 目前資料庫的列：不動作
+	a.guard, a.clicks = guard{}, clickState{}
+	clk.add(1000)
+	if _, cmd = press(a, x, y-1); cmd != nil {
+		t.Error("點目前資料庫不該送 loadSchema")
+	}
+}
+
+func TestToolbarRunAndHistoryOnClick(t *testing.T) {
+	a, clk := withClock(connect(t, newApp(t), 0))
+	a.ed.SetValue("SELECT 1")
+	clk.add(1000)
+	a, cmd := press(a, 2, 0)
+	if cmd == nil || !a.running {
+		t.Fatalf("單擊執行應等同 Ctrl+R：running=%v", a.running)
+	}
+	clk.add(1000)
+	a, _ = press(a, 31, 0)
+	if a.ov.kind != ovHistory {
+		t.Errorf("單擊歷史應開歷史視窗：ov=%v", a.ov.kind)
+	}
+}
+
+func TestGuardSwallowsSameCellAfterLayerChange(t *testing.T) {
+	a, clk := withClock(connect(t, newApp(t), 0))
+	clk.add(1000)
+	a, _ = press(a, 31, 0) // 工具列歷史：開視窗
+	if a.ov.kind != ovHistory || a.guard.x != 31 || a.guard.y != 0 || !a.guard.until.Equal(clk.t.Add(400*time.Millisecond)) {
+		t.Fatalf("開視窗應立 guard：%+v ov=%v", a.guard, a.ov.kind)
+	}
+	at, n := a.clicks.at, a.clicks.n
+	clk.add(100)
+	a, cmd := press(a, 31, 0)
+	if cmd != nil || a.ov.kind != ovHistory || !a.clicks.at.Equal(at) || a.clicks.n != n {
+		t.Errorf("guard 期間同格應整個吞掉（不計入多擊）：ov=%v n=%d", a.ov.kind, a.clicks.n)
+	}
+	// 不同格不受影響
+	clk.add(10)
+	a, _ = press(a, 30, 0)
+	if a.clicks.at.Equal(at) {
+		t.Error("不同格不該被吞")
+	}
+	// 超過 400ms 不受影響
+	a.guard = guard{31, 0, clk.t.Add(400 * time.Millisecond)}
+	clk.add(401)
+	b, _ := press(a, 31, 0)
+	if !b.clicks.at.Equal(clk.t) {
+		t.Error("guard 過期後應照常處理")
+	}
+}
+
+func TestGuardAfterSchemaRebuildSwallowsRowUnderPointer(t *testing.T) {
+	a := connect(t, newApp(t), 0)
+	a, clk := withClock(a)
+	a.schema = &db.Schema{Current: "x", Databases: []string{"x", "y", "z"}}
+	a.tree = []treeItem{{db: "x"}, {db: "y"}, {db: "z"}}
+	l := mustLayout(a)
+	clk.add(1000)
+	x, y := l.tree.x+3, l.tree.y+2
+	a, cmd := press(a, x, y)
+	if cmd == nil {
+		t.Fatal("第一下應切換資料庫")
+	}
+	a = send(t, a, schemaMsg{sess: a.sess, sc: &db.Schema{Current: "z", Databases: []string{"x", "y", "z"}}, used: "z"})
+	cur := a.treeList.cur
+	clk.add(100)
+	a, cmd = press(a, x, y)
+	if cmd != nil || a.treeList.cur != cur {
+		t.Errorf("tree 重建後同格第二下應被吞：cmd=%v cur=%d->%d", cmd != nil, cur, a.treeList.cur)
 	}
 }

@@ -59,6 +59,10 @@ type App struct {
 	cancel    context.CancelFunc
 
 	histPath, bufPath string
+
+	now    func() time.Time // 測試注入；nil 用 time.Now
+	clicks clickState
+	guard  guard
 }
 
 type connectedMsg struct {
@@ -194,6 +198,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, cmd
 		}
 	case tea.MouseClickMsg, tea.MouseWheelMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg:
+		if c, ok := m.(tea.MouseClickMsg); ok && c.Button == tea.MouseLeft {
+			return a.press(c)
+		}
 		if a.ov.kind == ovNone {
 			return a.mouse(m.(tea.MouseMsg))
 		}
@@ -465,9 +472,7 @@ func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 			if p.p == paneTree {
 				lst, n = &a.treeList, len(a.tree)
 			}
-			if isClick && mo.Button == tea.MouseLeft && y >= 0 && lst.top+y < n {
-				lst.cur = lst.top + y
-			} else if isWheel {
+			if isWheel {
 				lst.top = min(max(lst.top+wheelDelta(mo), 0), max(n-(p.r.h-2), 0))
 			}
 		}
