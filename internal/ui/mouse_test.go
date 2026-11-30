@@ -433,3 +433,48 @@ func TestMotionThroughput(t *testing.T) {
 		t.Errorf("太慢：%v", d)
 	}
 }
+
+func TestEditorDoubleClickSelectsWordTripleSelectsLine(t *testing.T) {
+	a, clk := withClock(tableApp(t, 100, 30))
+	a.ed.SetValue("SELECT user_id FROM  t\n你好 abc")
+	l := mustLayout(a)
+	g := strings.Index(ansi.Strip(strings.Split(a.ed.View(), "\n")[0]), "SELECT")
+	at := func(col, row int) (int, int) { return l.edit.x + 1 + g + col, l.edit.y + 1 + row }
+	sel := func() string { s, _ := a.ed.SelectedText(); return s }
+	multi := func(n, col, row int) {
+		clk.add(1000)
+		x, y := at(col, row)
+		for i := 0; i < n; i++ {
+			clk.add(100)
+			a, _ = press(a, x, y)
+		}
+	}
+	multi(2, 9, 0)
+	if sel() != "user_id" {
+		t.Errorf("雙擊選字：%q", sel())
+	}
+	multi(3, 9, 0)
+	if sel() != "SELECT user_id FROM  t" {
+		t.Errorf("三擊選行：%q", sel())
+	}
+	multi(2, 20, 0)
+	if sel() != "  " {
+		t.Errorf("空白段：%q", sel())
+	}
+	multi(2, 1, 1)
+	if sel() != "你好" {
+		t.Errorf("中文：%q", sel())
+	}
+	multi(1, 9, 0)
+	if sel() != "" {
+		t.Errorf("單擊不該有選取：%q", sel())
+	}
+	clk.add(1000)
+	x, y := at(9, 0)
+	a, _ = press(a, x, y)
+	clk.add(100)
+	a, _ = press(a, x+1, y) // 差一格不算雙擊
+	if sel() != "" {
+		t.Errorf("差一格不算雙擊：%q", sel())
+	}
+}

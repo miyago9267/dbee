@@ -17,6 +17,9 @@ const (
 	regTreeCol
 	regOverlayBox
 	regHistRow
+	regConfirmYes
+	regConfirmNo
+	regConnPickRow
 	regOutside
 )
 
@@ -36,10 +39,21 @@ func (a App) overlayRect() rect {
 	return rect{(a.w - w) / 2, 1 + (bh-h)/2, w, h}
 }
 
-// histWindow 回傳歷史清單內框高度 ih 下的第一個可見項目與可見數量。
-func (o overlay) histWindow(ih int) (top, n int) {
-	top = max(o.hcur-(ih-2), 0)
-	return top, max(min(len(o.match)-top, ih-1), 0)
+// viewport 回傳游標 cur 在 total 個項目、可見 h 列下的第一個可見項目與可見數量。
+func viewport(cur, total, h int) (top, n int) {
+	top = max(cur-(h-1), 0)
+	return top, max(min(total-top, h), 0)
+}
+
+// histWindow 回傳歷史清單內框高度 ih 下的第一個可見項目與可見數量（第一行是搜尋列）。
+func (o overlay) histWindow(ih int) (top, n int) { return viewport(o.hcur, len(o.match), ih-1) }
+
+// confirmButtons 是確認視窗兩個按鈕的矩形，固定在內框最後一行；繪圖與命中共用。
+func (a App) confirmButtons() (yes, no rect) {
+	in := a.overlayRect().inner()
+	x, y := in.x+btnStart(in.w), in.y+in.h-1
+	yes = rect{x, y, ansi.StringWidth(btnYes), 1}
+	return yes, rect{yes.x + yes.w + btnGap, y, ansi.StringWidth(btnNo), 1}
 }
 
 // regions 回傳目前所有可點擊的矩形，最上層在前。只依 App 狀態計算，View 與 Update 各自呼叫。
@@ -51,12 +65,21 @@ func (a App) regions() []region {
 	var rs []region
 	if a.ov.kind != ovNone {
 		box := a.overlayRect()
-		if a.ov.kind == ovHistory {
-			in := box.inner()
+		in := box.inner()
+		switch a.ov.kind {
+		case ovHistory:
 			top, n := a.ov.histWindow(in.h)
 			for i := 0; i < n; i++ {
 				rs = append(rs, region{rect{in.x, in.y + 1 + i, in.w, 1}, regHistRow, top + i})
 			}
+		case ovConns:
+			top, n := viewport(a.ov.hcur, len(a.ov.picks), in.h)
+			for i := 0; i < n; i++ {
+				rs = append(rs, region{rect{in.x, in.y + i, in.w, 1}, regConnPickRow, top + i})
+			}
+		case ovConfirm:
+			yes, no := a.confirmButtons()
+			rs = append(rs, region{yes, regConfirmYes, 0}, region{no, regConfirmNo, 0})
 		}
 		return append(rs, region{box, regOverlayBox, 0}, region{rect{0, 0, a.w, a.h}, regOutside, 0})
 	}

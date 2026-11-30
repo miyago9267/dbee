@@ -307,9 +307,7 @@ func (a App) key(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+r", "f5", "ctrl+enter":
 		return a.execute()
 	case "ctrl+p":
-		h, _ := history.Load(a.histPath, 500)
-		a.ov = overlay{kind: ovHistory, hist: h}
-		a.ov.refilter()
+		a.openHistory()
 		return a, nil
 	}
 	if a.focus == paneEditor {
@@ -403,11 +401,7 @@ func (a App) overlayKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "down":
 			a.ov.hcur = min(a.ov.hcur+1, max(len(a.ov.match)-1, 0))
 		case "enter":
-			if e, ok := a.ov.selected(); ok {
-				a.insertHistory(e.SQL)
-				a.setFocus(paneEditor)
-			}
-			a.ov = overlay{}
+			a.pickHistory()
 		case "backspace":
 			if r := []rune(a.ov.query); len(r) > 0 {
 				a.ov.query = string(r[:len(r)-1])
@@ -419,8 +413,56 @@ func (a App) overlayKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				a.ov.refilter()
 			}
 		}
+	case ovConns:
+		switch s {
+		case "up":
+			a.ov.hcur = max(a.ov.hcur-1, 0)
+		case "down":
+			a.ov.hcur = min(a.ov.hcur+1, max(len(a.ov.picks)-1, 0))
+		case "enter":
+			return a.pickConn()
+		}
 	}
 	return a, nil
+}
+
+func (a *App) openHistory() {
+	h, _ := history.Load(a.histPath, 500)
+	a.ov = overlay{kind: ovHistory, hist: h}
+	a.ov.refilter()
+}
+
+func (a *App) openConns() {
+	a.ov = overlay{kind: ovConns, hcur: a.connList.cur}
+	for i, c := range a.conns {
+		a.ov.picks = append(a.ov.picks, pick{c.Name, c.Prod, i == a.active})
+	}
+}
+
+func (a *App) pickHistory() {
+	if e, ok := a.ov.selected(); ok {
+		a.insertHistory(e.SQL)
+		a.setFocus(paneEditor)
+	}
+	a.ov = overlay{}
+}
+
+// pickConn 等同在左欄單擊所選連線：使用中的連線只關閉視窗、不重連。
+func (a App) pickConn() (tea.Model, tea.Cmd) {
+	i := a.ov.hcur
+	a.ov = overlay{}
+	if i >= len(a.conns) {
+		return a, nil
+	}
+	a.setFocus(paneConns)
+	a.connList.cur = i
+	if l, ok := a.layout(); ok {
+		a.connList.fix(l.conns.h - 2)
+	}
+	if i == a.active {
+		return a, nil
+	}
+	return a.connect()
 }
 
 // insertHistory 把歷史語句放回編輯區：空的直接放；否則插在游標所在語句那一行之後，前後各空一行，游標移到新語句。
@@ -466,11 +508,14 @@ func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return a, nil
 	}
+	mo := m.Mouse()
 	if a.ov.kind != ovNone {
 		a.drag = dragIdle
+		if _, ok := m.(tea.MouseWheelMsg); ok && a.overlayRect().has(mo.X, mo.Y) {
+			a.overlayWheel(mo)
+		}
 		return a, nil
 	}
-	mo := m.Mouse()
 	_, isMotion := m.(tea.MouseMotionMsg)
 	_, isRelease := m.(tea.MouseReleaseMsg)
 	if isMotion && mo.Button == tea.MouseNone {
@@ -538,6 +583,19 @@ func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 		break
 	}
 	return a, nil
+}
+
+// overlayWheel 處理滾輪：儲存格視窗捲動內容（在這裡 clamp），清單類視窗每刻度移動三列。
+func (a *App) overlayWheel(mo tea.Mouse) {
+	d, o := wheelDelta(mo), &a.ov
+	switch o.kind {
+	case ovCell:
+		o.top = min(max(o.top+d, 0), o.cellMaxTop(a.w, a.h-2))
+	case ovHistory:
+		o.hcur = min(max(o.hcur+d, 0), max(len(o.match)-1, 0))
+	case ovConns:
+		o.hcur = min(max(o.hcur+d, 0), max(len(o.picks)-1, 0))
+	}
 }
 
 // toEditor 把滑鼠訊息換成編輯區內的相對座標後轉送給編輯器（座標可以在編輯區外）。
@@ -738,7 +796,7 @@ func (a App) execute() (tea.Model, tea.Cmd) {
 	if c := a.conns[a.active]; c.Prod {
 		for _, s := range stmts {
 			if !sqlparse.IsReadOnly(s) {
-				a.ov = overlay{kind: ovConfirm, stmts: stmts, conn: c.Name}
+				a.ov = overlay{kind: ovConfirm, stmts: stmts, conn: c.Name, openedAt: a.clock()}
 				return a, nil
 			}
 		}

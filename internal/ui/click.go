@@ -4,8 +4,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/miyago9267/dbee/internal/history"
 )
 
 const multiClickGap = 400 * time.Millisecond
@@ -64,6 +62,8 @@ func (a App) harmful(r region) bool {
 		return r.idx < len(a.tree) && a.tree[r.idx].table == ""
 	case regToolbar:
 		return tbKind(r.idx) == tbRun
+	case regConfirmYes:
+		return true
 	}
 	return false
 }
@@ -104,9 +104,10 @@ func (a App) dispatchPress(r region, m tea.MouseMsg, n int) (App, tea.Cmd, bool)
 		case tbRun:
 			model, cmd = a.execute()
 		case tbHist:
-			h, _ := history.Load(a.histPath, 500)
-			a.ov = overlay{kind: ovHistory, hist: h}
-			a.ov.refilter()
+			a.openHistory()
+			return a, nil, false
+		case tbConn:
+			a.openConns()
 			return a, nil, false
 		default:
 			return a, nil, false
@@ -144,10 +145,43 @@ func (a App) dispatchPress(r region, m tea.MouseMsg, n int) (App, tea.Cmd, bool)
 		}
 		return a, nil, false
 	case regEditor, regPane:
-		if r.kind == regEditor {
-			a.drag = dragEditor
+		if r.kind != regEditor {
+			model, cmd = a.mouse(m)
+			break
 		}
+		a.drag = dragEditor
 		model, cmd = a.mouse(m)
+		a = model.(App)
+		if l, _ := a.layout(); n >= 2 {
+			mo := m.Mouse()
+			x, y := mo.X-l.edit.x-1, mo.Y-l.edit.y-1
+			if n == 2 {
+				a.ed.SelectWord(x, y)
+			} else {
+				a.ed.SelectLine(x, y)
+			}
+			model = a
+		}
+	case regConfirmYes:
+		if a.clock().Sub(a.ov.openedAt) < multiClickGap {
+			return a, nil, false
+		}
+		stmts := a.ov.stmts
+		a.ov = overlay{}
+		model, cmd = a.start(stmts)
+	case regConfirmNo, regOutside:
+		if a.ov.kind == ovConfirm {
+			a.setStatus("已取消執行", false)
+		}
+		a.ov = overlay{}
+		return a, nil, false
+	case regHistRow:
+		a.ov.hcur = r.idx
+		a.pickHistory()
+		return a, nil, false
+	case regConnPickRow:
+		a.ov.hcur = r.idx
+		model, cmd = a.pickConn()
 	case regDivV, regDivH:
 		l, _ := a.layout()
 		a.drag, a.dragOff = dragResizeV, m.Mouse().X-l.conns.w
