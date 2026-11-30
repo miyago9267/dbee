@@ -27,7 +27,8 @@ func (a App) View() tea.View {
 		}
 		rows = append(rows, a.statusLine())
 		if ob := a.ov.render(a.w, bh); ob != nil {
-			overlayAt(rows, ob, (a.w-ansi.StringWidth(ob[0]))/2, 1+(bh-len(ob))/2)
+			r := a.overlayRect()
+			overlayAt(rows, ob, r.x, r.y)
 		}
 		s = strings.Join(rows, "\n")
 	}

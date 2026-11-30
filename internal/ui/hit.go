@@ -1,0 +1,110 @@
+package ui
+
+import "github.com/charmbracelet/x/ansi"
+
+type regionKind int
+
+const (
+	regNone regionKind = iota
+	regToolbar
+	regDivV
+	regDivH
+	regConnRow
+	regTreeRow
+	regResGrid
+	regEditor
+	regPane
+	regOverlayBox
+	regHistRow
+	regOutside
+)
+
+// region 是一塊可被點擊的矩形；idx 的意義依 kind 而定（按鈕種類、項目索引、窗格）。
+type region struct {
+	r    rect
+	kind regionKind
+	idx  int
+}
+
+func (r rect) inner() rect { return rect{r.x + 1, r.y + 1, r.w - 2, r.h - 2} }
+
+// overlayRect 是彈出視窗的方框位置；繪圖與命中共用。
+func (a App) overlayRect() rect {
+	bh := a.h - 2
+	w, h := a.ov.size(a.w, bh)
+	return rect{(a.w - w) / 2, 1 + (bh-h)/2, w, h}
+}
+
+// histWindow 回傳歷史清單內框高度 ih 下的第一個可見項目與可見數量。
+func (o overlay) histWindow(ih int) (top, n int) {
+	top = max(o.hcur-(ih-2), 0)
+	return top, max(min(len(o.match)-top, ih-1), 0)
+}
+
+// regions 回傳目前所有可點擊的矩形，最上層在前。只依 App 狀態計算，View 與 Update 各自呼叫。
+func (a App) regions() []region {
+	l, ok := a.layout()
+	if !ok {
+		return nil
+	}
+	var rs []region
+	if a.ov.kind != ovNone {
+		box := a.overlayRect()
+		if a.ov.kind == ovHistory {
+			in := box.inner()
+			top, n := a.ov.histWindow(in.h)
+			for i := 0; i < n; i++ {
+				rs = append(rs, region{rect{in.x, in.y + 1 + i, in.w, 1}, regHistRow, top + i})
+			}
+		}
+		return append(rs, region{box, regOverlayBox, 0}, region{rect{0, 0, a.w, a.h}, regOutside, 0})
+	}
+	for _, b := range toolbarLayout(a.w, a.toolbarConn()) {
+		rs = append(rs, region{rect{b.x, 0, ansi.StringWidth(b.label), 1}, regToolbar, int(b.kind)})
+	}
+	rs = append(rs,
+		region{rect{l.conns.w - 1, l.conns.y, 2, l.tree.y + l.tree.h - l.conns.y}, regDivV, 0},
+		region{rect{l.edit.x, l.edit.y + l.edit.h - 1, l.edit.w, 2}, regDivH, 0})
+	rows := func(r rect, top, n int, kind regionKind) {
+		in := r.inner()
+		for i := 0; i < in.h && top+i < n; i++ {
+			rs = append(rs, region{rect{in.x, in.y + i, in.w, 1}, kind, top + i})
+		}
+	}
+	rows(l.conns, a.connList.top, len(a.conns), regConnRow)
+	rows(l.tree, a.treeList.top, len(a.tree), regTreeRow)
+	rs = append(rs, region{l.res.inner(), regResGrid, 0}, region{l.edit.inner(), regEditor, 0})
+	for i, r := range []rect{l.conns, l.tree, l.edit, l.res} {
+		rs = append(rs, region{r, regPane, i})
+	}
+	return rs
+}
+
+func (a App) hit(x, y int) (region, bool) {
+	for _, r := range a.regions() {
+		if r.r.has(x, y) {
+			return r, true
+		}
+	}
+	return region{}, false
+}
+
+// at 把結果區內框座標換成（資料列、欄、是否表頭）；落在沒有資料的地方回傳 ok=false。
+func (v *resultView) at(x, y int) (row, col int, head, ok bool) {
+	if !v.isTable() || x < 0 || y < 0 {
+		return
+	}
+	if y > 0 {
+		row = v.top + y - 1
+		if row >= len(v.rows) {
+			return 0, 0, false, false
+		}
+	}
+	for c, used := v.leftCol, 0; c < len(v.cols); c++ {
+		used += v.widths[c] + 1
+		if x < used {
+			return row, c, y == 0, true
+		}
+	}
+	return 0, 0, false, false
+}

@@ -74,33 +74,50 @@ func (o *overlay) selected() (history.Entry, bool) {
 
 func flat(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+func (o overlay) confirmLines() []string {
+	lines := []string{"", red.Render(" 正式庫：" + o.conn), " 以下語句會寫入，或無法判定為唯讀：", ""}
+	for i, s := range o.stmts {
+		if i == 3 {
+			lines = append(lines, dim.Render(fmt.Sprintf("  …還有 %d 句", len(o.stmts)-3)))
+			break
+		}
+		lines = append(lines, "  "+flat(s))
+	}
+	return append(lines, "", bold.Render(" 執行嗎？ y 執行 / 其他鍵取消（預設：否）"))
+}
+
+// size 是方框在 w x h（本體）畫面上的大小。
+func (o overlay) size(w, h int) (bw, bh int) {
+	bw, bh = min(max(w*3/4, 40), w), min(max(h*3/4, 8), h)
+	if o.kind == ovConfirm {
+		bh = min(len(o.confirmLines())+2, bh)
+	}
+	return
+}
+
+func (o overlay) cellLines(iw int) []string {
+	return strings.Split(ansi.Hardwrap(o.text, iw, true), "\n")
+}
+
+// cellMaxTop 是儲存格視窗捲動量的上限，Update 與 View 共用。
+func (o overlay) cellMaxTop(w, h int) int {
+	bw, bh := o.size(w, h)
+	return max(len(o.cellLines(bw-2))-(bh-2), 0)
+}
+
 // render 回傳疊在 w x h 畫面上的方框。
 func (o *overlay) render(w, h int) []string {
-	bw := min(max(w*3/4, 40), w)
-	bh := min(max(h*3/4, 8), h)
+	bw, bh := o.size(w, h)
 	iw, ih := bw-2, bh-2
 	switch o.kind {
 	case ovConfirm:
-		lines := []string{"", red.Render(" 正式庫：" + o.conn), " 以下語句會寫入，或無法判定為唯讀：", ""}
-		for i, s := range o.stmts {
-			if i == 3 {
-				lines = append(lines, dim.Render(fmt.Sprintf("  …還有 %d 句", len(o.stmts)-3)))
-				break
-			}
-			lines = append(lines, "  "+flat(s))
-		}
-		lines = append(lines, "", bold.Render(" 執行嗎？ y 執行 / 其他鍵取消（預設：否）"))
-		return box("正式庫確認", lines, bw, min(len(lines)+2, bh), true)
+		return box("正式庫確認", o.confirmLines(), bw, bh, true)
 	case ovCell:
-		var lines []string
-		for _, l := range strings.Split(ansi.Hardwrap(o.text, iw, true), "\n") {
-			lines = append(lines, l)
-		}
-		o.top = min(max(o.top, 0), max(len(lines)-ih, 0))
-		return box("儲存格內容（Esc 關閉，上下捲動）", lines[o.top:], bw, bh, true)
+		o.top = min(max(o.top, 0), o.cellMaxTop(w, h))
+		return box("儲存格內容（Esc 關閉，上下捲動）", o.cellLines(iw)[o.top:], bw, bh, true)
 	case ovHistory:
 		lines := []string{accent.Render("> ") + o.query + reverse.Render(" ")}
-		top := max(o.hcur-(ih-2), 0)
+		top, _ := o.histWindow(ih)
 		for i := top; i < len(o.match) && len(lines) < ih; i++ {
 			e := o.hist[o.match[i]]
 			mark := "  "
