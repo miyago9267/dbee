@@ -7,6 +7,7 @@
 需要 Go 1.27.4 以上。
 
 ```sh
+go install github.com/miyago9267/dbee/cmd/dbee@latest
 make build     # 產生 bin/dbee
 make install   # 複製到 ~/.local/bin/dbee
 ```
@@ -114,3 +115,7 @@ make testdb       # 在 127.0.0.1 起測試用 MySQL 與 PostgreSQL，stdout 印
 ```
 
 `make testdb` 預設 MySQL 33306、PostgreSQL 35432（可用 `-mysql-port`、`-pg-port` 改），Ctrl+C 結束。第一次會下載 PostgreSQL binary，快取在 `~/.cache/dbee-test`。規格在 `docs/specs/dbee-v0.1/`、`docs/specs/dbee-mouse/`。
+
+## 授權
+
+MIT，見 LICENSE
