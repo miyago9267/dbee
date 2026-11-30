@@ -82,6 +82,7 @@ type execDoneMsg struct {
 	err      error
 	wrote    bool
 	reset    bool
+	stopped  bool
 }
 
 // New 建立 App：讀連線檔（不存在時從 nvim-dbee 匯入）並還原編輯區。
@@ -645,6 +646,11 @@ func (a App) start(stmts []string) (tea.Model, tea.Cmd) {
 			out.n++
 			out.res = r
 			out.wrote = out.wrote || !sqlparse.IsReadOnly(q)
+			if r.SessionReset {
+				// 連線已重建，交易與 SET 都沒了；繼續跑後面的語句會變成 autocommit
+				out.stopped = true
+				break
+			}
 		}
 		return out
 	}
@@ -673,6 +679,9 @@ func (a App) execDone(m execDoneMsg) (tea.Model, tea.Cmd) {
 		}
 		a.res.setText(text, true)
 		parts = append(parts, fmt.Sprintf("第 %d 句失敗", m.n+1))
+	}
+	if m.stopped {
+		parts = append(parts, "批次已中止")
 	}
 	if m.reset {
 		parts = append(parts, "session 已重置，SET 與交易狀態已清除")

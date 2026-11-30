@@ -32,7 +32,8 @@ created: 2026-11-30
 
 - 目標：整合、驗收、shop-testing 實測
 - 完成：ui（版面、左欄、結果區、執行與取消、正式庫確認、歷史、buffer、匯入、補全）、cmd/dbee、cmd/dbee-testdb、ui 測試、tmux 實測、make install
-- 待做：verifier 驗收；Miyago 以 shop-testing 做第一次正式啟動與實測
+- 驗收修正（第 1 輪）：截斷造成 session 重置時批次中止；零欄位結果不再 panic；PG URL 解析失敗只顯示固定訊息；補全開著時失焦會關閉補全，Esc 可取消查詢
+- 待做：第 2 輪驗收；Miyago 以 shop-testing 做第一次正式啟動與實測
 
 ---
 

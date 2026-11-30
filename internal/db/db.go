@@ -149,8 +149,16 @@ func (s *session) wrap(err error) error {
 	return errors.New(Sanitize(err.Error(), s.c))
 }
 
+const badPostgresURL = "PostgreSQL 連線 URL 無法解析（密碼含 @ 等特殊字元時請以 % 編碼）"
+
 // Sanitize 把 msg 中的完整 url、密碼原文與 URL 編碼後的密碼換成 ***。
 func Sanitize(msg string, c config.Connection) string {
+	if c.Type == "postgres" && strings.Contains(c.URL, "://") && strings.Contains(c.URL, "@") {
+		if _, err := pgconn.ParseConfig(c.URL); err != nil {
+			// pgx 的錯誤訊息遮蔽不完整，密碼含 @ 或 : 時會留下片段，所以整段不回傳
+			return badPostgresURL
+		}
+	}
 	var pairs []string
 	add := func(s string) {
 		if s != "" {

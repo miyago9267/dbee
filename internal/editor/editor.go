@@ -126,8 +126,8 @@ func (m Model) CompletionOpen() bool { return m.comp.open }
 // Focus 讓編輯器接收按鍵。
 func (m *Model) Focus() { m.focus = true }
 
-// Blur 讓編輯器停止接收按鍵。
-func (m *Model) Blur() { m.focus = false }
+// Blur 讓編輯器停止接收按鍵，並關閉補全視窗。
+func (m *Model) Blur() { m.focus, m.comp.open = false, false }
 
 func (m Model) offset(p pos) int { return m.rowStart[p.row] + len(string(m.lines[p.row][:p.col])) }
 

@@ -89,6 +89,12 @@ func TestSanitize(t *testing.T) {
 			"plain message",
 		},
 		{
+			"postgres unparsable url hides pgx message",
+			config.Connection{Type: "postgres", URL: "postgres://tester:Fk@Pw:1x@127.0.0.1:1/testdb"},
+			"cannot parse `postgres://tester:xxxxx@Pw:xxxxxx@127.0.0.1:1/testdb`: invalid port",
+			badPostgresURL,
+		},
+		{
 			"unparsable url still replaced whole",
 			config.Connection{Type: "mysql", URL: "not a dsn"},
 			"error near not a dsn",

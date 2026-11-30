@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -377,3 +378,60 @@ func TestResultViewClipsAndScrolls(t *testing.T) {
 type dbResult = db.Result
 
 func schemaOf(t map[string][]string) *db.Schema { return &db.Schema{Tables: t, Current: "x"} }
+
+type resetSession struct {
+	db.Session
+	ran []string
+}
+
+func (s *resetSession) Exec(_ context.Context, q string, _ int) (*db.Result, error) {
+	s.ran = append(s.ran, q)
+	return &db.Result{IsQuery: true, Columns: []string{"x"}, Truncated: q == "BIG", SessionReset: q == "BIG"}, nil
+}
+
+func (s *resetSession) Schema(context.Context) (*db.Schema, error) { return &db.Schema{}, nil }
+
+func TestBatchStopsOnSessionReset(t *testing.T) {
+	a := connect(t, newApp(t), 0)
+	fs := &resetSession{Session: a.sess}
+	a.sess = fs
+	a = send(t, a, execDoneMsg{})
+	m, cmd := a.start([]string{"BEGIN", "BIG", "INSERT INTO t VALUES (2)", "ROLLBACK"})
+	a = settle(t, m.(App), cmd)
+	if strings.Join(fs.ran, ",") != "BEGIN,BIG" {
+		t.Fatalf("session 重置後不應繼續執行: %v", fs.ran)
+	}
+	if !strings.Contains(a.status, "批次已中止") || !strings.Contains(a.status, "session 已重置") {
+		t.Fatalf("status=%q", a.status)
+	}
+}
+
+func TestZeroColumnResultDoesNotPanic(t *testing.T) {
+	var v resultView
+	v.setTable(&db.Result{IsQuery: true, Columns: []string{}, Rows: [][]db.Value{{}}})
+	v.move(0, 1)
+	if _, ok := v.cell(); ok {
+		t.Fatal("零欄位結果不應有儲存格")
+	}
+}
+
+func TestBlurClosesCompletionSoEscCancels(t *testing.T) {
+	a := connect(t, newApp(t), 0)
+	a.setFocus(paneEditor)
+	a = send(t, a, key("s"))
+	a = send(t, a, key("e"))
+	if !a.ed.CompletionOpen() {
+		t.Skip("補全視窗未自動叫出")
+	}
+	a.setFocus(paneResult)
+	if a.ed.CompletionOpen() {
+		t.Fatal("失焦後補全應關閉")
+	}
+	a.running = true
+	called := false
+	a.cancel = func() { called = true }
+	a = send(t, a, key("esc"))
+	if !called {
+		t.Fatal("Esc 應取消查詢")
+	}
+}

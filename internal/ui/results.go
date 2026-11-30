@@ -62,7 +62,7 @@ func (v *resultView) move(dr, dc int) {
 		return
 	}
 	v.cr = min(max(v.cr+dr, 0), max(len(v.rows)-1, 0))
-	v.cc = min(max(v.cc+dc, 0), len(v.cols)-1)
+	v.cc = min(max(v.cc+dc, 0), max(len(v.cols)-1, 0))
 	v.fix()
 }
 
@@ -139,7 +139,7 @@ func (v *resultView) click(x, y int) {
 }
 
 func (v *resultView) cell() (string, bool) {
-	if !v.isTable() || len(v.rows) == 0 {
+	if !v.isTable() || len(v.rows) == 0 || len(v.cols) == 0 {
 		return "", false
 	}
 	c := v.rows[v.cr][v.cc]
