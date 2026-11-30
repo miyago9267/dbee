@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net/url"
 	"strings"
 	"sync"
@@ -18,6 +20,11 @@ import (
 	"github.com/miyago9267/dbee/internal/config"
 	"github.com/miyago9267/dbee/internal/sqlparse"
 )
+
+func init() {
+	// driver 預設把連線錯誤寫到 stderr，會弄花 TUI。
+	mysql.SetLogger(log.New(io.Discard, "", 0))
+}
 
 // Value 是單一儲存格；nil 代表 NULL。
 type Value = *string

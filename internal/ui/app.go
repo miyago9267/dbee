@@ -2,29 +2,685 @@
 package ui
 
 import (
-	_ "charm.land/bubbles/v2/key"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
 	tea "charm.land/bubbletea/v2"
-	_ "charm.land/lipgloss/v2"
+
+	"github.com/miyago9267/dbee/internal/config"
+	"github.com/miyago9267/dbee/internal/db"
+	"github.com/miyago9267/dbee/internal/editor"
+	"github.com/miyago9267/dbee/internal/history"
+	"github.com/miyago9267/dbee/internal/sqlparse"
 )
 
-// App 是頂層 Bubble Tea model。
-type App struct{}
+const rowLimit = 1000
 
-// New 建立 App。
-func New() App { return App{} }
+type pane int
+
+const (
+	paneConns pane = iota
+	paneTree
+	paneEditor
+	paneResult
+)
+
+type treeItem struct{ db, table string }
+
+// App 是頂層 Bubble Tea model。
+type App struct {
+	w, h  int
+	focus pane
+
+	conns    []config.Connection
+	connList list
+	active   int
+	connSeq  int
+	sess     db.Session
+	schema   *db.Schema
+	tree     []treeItem
+	treeList list
+	cat      *catalog
+
+	ed  editor.Model
+	res resultView
+	ov  overlay
+
+	status    string
+	statusErr bool
+	running   bool
+	cancel    context.CancelFunc
+
+	histPath, bufPath string
+}
+
+type connectedMsg struct {
+	seq  int
+	idx  int
+	sess db.Session
+	err  error
+}
+
+type schemaMsg struct {
+	sess db.Session
+	sc   *db.Schema
+	used string
+	err  error
+}
+
+type execDoneMsg struct {
+	sess     db.Session
+	n, total int
+	res      *db.Result
+	err      error
+	wrote    bool
+	reset    bool
+}
+
+// New 建立 App：讀連線檔（不存在時從 nvim-dbee 匯入）並還原編輯區。
+func New() App {
+	a := App{active: -1, cat: &catalog{}, ed: editor.New(),
+		histPath: history.DefaultPath(), bufPath: filepath.Join(config.StateDir(), "buffer.sql")}
+	a.ed.SetCompletionSource(a.cat.complete)
+	a.ed.Blur()
+	a.loadConns()
+	if b, err := os.ReadFile(a.bufPath); err == nil {
+		a.ed.SetValue(string(b))
+	}
+	return a
+}
+
+func nvimPersistence() string {
+	base := os.Getenv("XDG_STATE_HOME")
+	if base == "" {
+		home, _ := os.UserHomeDir()
+		base = filepath.Join(home, ".local", "state")
+	}
+	return filepath.Join(base, "nvim", "dbee", "persistence.json")
+}
+
+func (a *App) loadConns() {
+	path := config.DefaultPath()
+	var parts []string
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(nvimPersistence()); err != nil {
+			a.setStatus(fmt.Sprintf("找不到連線檔 %s，請建立後重開", path), true)
+			return
+		}
+		n, err := config.ImportDbee(nvimPersistence(), path)
+		if err != nil {
+			a.setStatus("匯入 nvim-dbee 連線失敗："+err.Error(), true)
+			return
+		}
+		parts = append(parts, fmt.Sprintf("已從 nvim-dbee 匯入 %d 筆連線", n))
+	}
+	conns, warns, err := config.Load(path)
+	if err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	a.conns = conns
+	parts = append(parts, warns...)
+	if len(parts) > 0 {
+		a.setStatus(strings.Join(parts, "；"), len(warns) > 0)
+	} else {
+		a.setStatus("Enter 連線，Ctrl+R 執行，Ctrl+Q 離開", false)
+	}
+}
+
+func (a *App) setStatus(s string, isErr bool) { a.status, a.statusErr = s, isErr }
 
 // Init 實作 tea.Model。
 func (a App) Init() tea.Cmd { return nil }
 
-// Update 實作 tea.Model；Ctrl+Q 離開。
+func (a *App) setFocus(p pane) {
+	a.focus = p
+	if p == paneEditor {
+		a.ed.Focus()
+	} else {
+		a.ed.Blur()
+	}
+}
+
+type layout struct{ conns, tree, edit, res rect }
+
+func (a App) layout() (layout, bool) {
+	if a.w < 50 || a.h < 14 {
+		return layout{}, false
+	}
+	bh := a.h - 1
+	lw := min(max(a.w/4, 26), 40)
+	ch := min(max(bh/3, 5), bh-5)
+	eh := min(max(bh*2/5, 5), bh-5)
+	rw := a.w - lw
+	return layout{rect{0, 0, lw, ch}, rect{0, ch, lw, bh - ch}, rect{lw, 0, rw, eh}, rect{lw, eh, rw, bh - eh}}, true
+}
+
+func (a *App) resize() {
+	l, ok := a.layout()
+	if !ok {
+		return
+	}
+	a.ed.SetSize(l.edit.w-2, l.edit.h-2)
+	a.res.w, a.res.h = l.res.w-2, l.res.h-2
+	if a.res.isTable() {
+		a.res.fix()
+	}
+	a.connList.fix(l.conns.h - 2)
+	a.treeList.fix(l.tree.h - 2)
+}
+
+// Update 實作 tea.Model。
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if k, ok := msg.(tea.KeyPressMsg); ok && k.String() == "ctrl+q" {
-		return a, tea.Quit
+	switch m := msg.(type) {
+	case tea.WindowSizeMsg:
+		a.w, a.h = m.Width, m.Height
+		a.resize()
+	case tea.KeyPressMsg:
+		return a.key(m)
+	case tea.PasteMsg:
+		if a.ov.kind == ovNone && a.focus == paneEditor {
+			var cmd tea.Cmd
+			a.ed, cmd = a.ed.Update(m)
+			return a, cmd
+		}
+	case tea.MouseClickMsg, tea.MouseWheelMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg:
+		if a.ov.kind == ovNone {
+			return a.mouse(m.(tea.MouseMsg))
+		}
+	case connectedMsg:
+		return a.connected(m)
+	case schemaMsg:
+		return a.schemaLoaded(m)
+	case execDoneMsg:
+		return a.execDone(m)
 	}
 	return a, nil
 }
 
-// View 實作 tea.Model。
-func (a App) View() tea.View {
-	return tea.NewView("dbee v0.1 開發中")
+func (a App) quit() (tea.Model, tea.Cmd) {
+	os.MkdirAll(filepath.Dir(a.bufPath), 0o700)
+	if os.WriteFile(a.bufPath, []byte(a.ed.Value()), 0o600) == nil {
+		os.Chmod(a.bufPath, 0o600)
+	}
+	if a.running && a.cancel != nil {
+		a.cancel()
+	} else if a.sess != nil {
+		a.sess.Close()
+	}
+	return a, tea.Quit
+}
+
+func (a App) key(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	s := m.String()
+	switch s {
+	case "ctrl+q":
+		return a.quit()
+	case "esc":
+		switch {
+		case a.ed.CompletionOpen():
+			var cmd tea.Cmd
+			a.ed, cmd = a.ed.Update(m)
+			return a, cmd
+		case a.running:
+			a.cancel()
+			a.setStatus("取消中…", false)
+		case a.ov.kind != ovNone:
+			a.ov = overlay{}
+		}
+		return a, nil
+	}
+	if a.ov.kind != ovNone {
+		return a.overlayKey(m)
+	}
+	switch s {
+	case "alt+1":
+		if a.focus == paneConns {
+			a.setFocus(paneTree)
+		} else {
+			a.setFocus(paneConns)
+		}
+		return a, nil
+	case "alt+2":
+		a.setFocus(paneEditor)
+		return a, nil
+	case "alt+3":
+		a.setFocus(paneResult)
+		return a, nil
+	case "ctrl+r", "f5", "ctrl+enter":
+		return a.execute()
+	case "ctrl+p":
+		h, _ := history.Load(a.histPath, 500)
+		a.ov = overlay{kind: ovHistory, hist: h}
+		a.ov.refilter()
+		return a, nil
+	}
+	if a.focus == paneEditor {
+		var cmd tea.Cmd
+		a.ed, cmd = a.ed.Update(m)
+		return a, cmd
+	}
+	if s == "tab" || s == "shift+tab" {
+		d := 1
+		if s == "shift+tab" {
+			d = 3
+		}
+		a.setFocus((a.focus + pane(d)) % 4)
+		return a, nil
+	}
+	l, _ := a.layout()
+	switch a.focus {
+	case paneConns:
+		switch s {
+		case "up", "down":
+			a.connList.move(map[string]int{"up": -1, "down": 1}[s], len(a.conns), l.conns.h-2)
+		case "enter":
+			return a.connect()
+		}
+	case paneTree:
+		switch s {
+		case "up", "down":
+			a.treeList.move(map[string]int{"up": -1, "down": 1}[s], len(a.tree), l.tree.h-2)
+		case "enter":
+			return a.openTreeItem()
+		}
+	case paneResult:
+		if a.res.key(s) {
+			return a, nil
+		}
+		switch s {
+		case "enter":
+			if c, ok := a.res.cell(); ok {
+				a.ov = overlay{kind: ovCell, text: prettyJSON(c)}
+			}
+		case "c":
+			if c, ok := a.res.cell(); ok {
+				return a.copied(c, "儲存格")
+			}
+		case "C":
+			if a.res.isTable() {
+				return a.copied(a.res.csv(), "全部結果（CSV）")
+			}
+		case "J":
+			if a.res.isTable() {
+				return a.copied(a.res.json(), "全部結果（JSON）")
+			}
+		}
+	}
+	return a, nil
+}
+
+func (a App) copied(s, what string) (tea.Model, tea.Cmd) {
+	a.setStatus("已複製"+what, false)
+	return a, tea.SetClipboard(s)
+}
+
+func (a App) overlayKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	s := m.String()
+	switch a.ov.kind {
+	case ovConfirm:
+		stmts := a.ov.stmts
+		a.ov = overlay{}
+		if s == "y" || s == "Y" {
+			return a.start(stmts)
+		}
+		a.setStatus("已取消執行", false)
+	case ovCell:
+		switch s {
+		case "enter":
+			a.ov = overlay{}
+		case "up":
+			a.ov.top--
+		case "down":
+			a.ov.top++
+		case "pgup":
+			a.ov.top -= 10
+		case "pgdown":
+			a.ov.top += 10
+		}
+	case ovHistory:
+		switch s {
+		case "up":
+			a.ov.hcur = max(a.ov.hcur-1, 0)
+		case "down":
+			a.ov.hcur = min(a.ov.hcur+1, max(len(a.ov.match)-1, 0))
+		case "enter":
+			if e, ok := a.ov.selected(); ok {
+				a.ed.InsertText(e.SQL)
+				a.setFocus(paneEditor)
+			}
+			a.ov = overlay{}
+		case "backspace":
+			if r := []rune(a.ov.query); len(r) > 0 {
+				a.ov.query = string(r[:len(r)-1])
+				a.ov.refilter()
+			}
+		default:
+			if m.Text != "" {
+				a.ov.query += m.Text
+				a.ov.refilter()
+			}
+		}
+	}
+	return a, nil
+}
+
+func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
+	l, ok := a.layout()
+	if !ok {
+		return a, nil
+	}
+	mo := m.Mouse()
+	panes := []struct {
+		p pane
+		r rect
+	}{{paneConns, l.conns}, {paneTree, l.tree}, {paneEditor, l.edit}, {paneResult, l.res}}
+	_, isClick := m.(tea.MouseClickMsg)
+	_, isWheel := m.(tea.MouseWheelMsg)
+	for _, p := range panes {
+		inside := p.r.has(mo.X, mo.Y)
+		if p.p == paneEditor && !isWheel && !isClick {
+			// 拖曳選取：移出編輯區也要持續轉送。
+			inside = true
+		}
+		if !inside {
+			continue
+		}
+		x, y := mo.X-p.r.x-1, mo.Y-p.r.y-1
+		if isClick {
+			a.setFocus(p.p)
+		}
+		switch p.p {
+		case paneEditor:
+			mo.X, mo.Y = x, y
+			var fwd tea.Msg
+			switch m.(type) {
+			case tea.MouseClickMsg:
+				fwd = tea.MouseClickMsg(mo)
+			case tea.MouseWheelMsg:
+				fwd = tea.MouseWheelMsg(mo)
+			case tea.MouseMotionMsg:
+				fwd = tea.MouseMotionMsg(mo)
+			default:
+				fwd = tea.MouseReleaseMsg(mo)
+			}
+			var cmd tea.Cmd
+			a.ed, cmd = a.ed.Update(fwd)
+			return a, cmd
+		case paneResult:
+			if isClick && mo.Button == tea.MouseLeft {
+				a.res.click(x, y)
+			} else if isWheel {
+				a.res.scroll(wheelDelta(mo))
+			}
+		case paneConns, paneTree:
+			lst, n := &a.connList, len(a.conns)
+			if p.p == paneTree {
+				lst, n = &a.treeList, len(a.tree)
+			}
+			if isClick && mo.Button == tea.MouseLeft && y >= 0 && lst.top+y < n {
+				lst.cur = lst.top + y
+			} else if isWheel {
+				lst.top = min(max(lst.top+wheelDelta(mo), 0), max(n-(p.r.h-2), 0))
+			}
+		}
+		break
+	}
+	return a, nil
+}
+
+func wheelDelta(m tea.Mouse) int {
+	if m.Button == tea.MouseWheelUp {
+		return -3
+	}
+	return 3
+}
+
+func (a App) connect() (tea.Model, tea.Cmd) {
+	if a.running {
+		a.setStatus("查詢執行中，先按 Esc 取消", true)
+		return a, nil
+	}
+	if a.connList.cur >= len(a.conns) {
+		return a, nil
+	}
+	a.connSeq++
+	idx, c, seq := a.connList.cur, a.conns[a.connList.cur], a.connSeq
+	a.setStatus("連線中："+c.Name+"…", false)
+	return a, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		s, err := db.Open(ctx, c)
+		if err != nil {
+			err = errors.New(db.Sanitize(err.Error(), c))
+		}
+		return connectedMsg{seq, idx, s, err}
+	}
+}
+
+func (a App) connected(m connectedMsg) (tea.Model, tea.Cmd) {
+	if m.err != nil {
+		if m.seq == a.connSeq {
+			a.setStatus("連線失敗："+m.err.Error(), true)
+		}
+		return a, nil
+	}
+	if m.seq != a.connSeq || a.running {
+		go m.sess.Close()
+		return a, nil
+	}
+	if a.sess != nil {
+		a.sess.Close()
+	}
+	a.sess, a.active, a.schema, a.tree = m.sess, m.idx, nil, nil
+	a.cat.set(nil, m.sess.Dialect())
+	a.ed.SetDialect(m.sess.Dialect())
+	a.setStatus("已連線："+a.conns[m.idx].Name+"，載入 schema…", false)
+	return a, loadSchema(m.sess, "")
+}
+
+func loadSchema(s db.Session, use string) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		if use != "" {
+			if err := s.UseDatabase(ctx, use); err != nil {
+				return schemaMsg{sess: s, err: err}
+			}
+		}
+		sc, err := s.Schema(ctx)
+		return schemaMsg{sess: s, sc: sc, used: use, err: err}
+	}
+}
+
+func (a App) schemaLoaded(m schemaMsg) (tea.Model, tea.Cmd) {
+	if m.sess != a.sess {
+		return a, nil
+	}
+	if m.err != nil {
+		a.setStatus("載入 schema 失敗："+db.Sanitize(m.err.Error(), a.conns[a.active]), true)
+		return a, nil
+	}
+	first := a.schema == nil
+	a.schema = m.sc
+	a.cat.set(m.sc, a.sess.Dialect())
+	a.tree = a.tree[:0]
+	for _, d := range m.sc.Databases {
+		a.tree = append(a.tree, treeItem{db: d})
+		if d != m.sc.Current {
+			continue
+		}
+		a.treeList.cur = len(a.tree) - 1
+		names := make([]string, 0, len(m.sc.Tables))
+		for t := range m.sc.Tables {
+			names = append(names, t)
+		}
+		sort.Strings(names)
+		for _, t := range names {
+			a.tree = append(a.tree, treeItem{db: d, table: t})
+		}
+	}
+	a.treeList.top = 0
+	a.treeList.fix(0)
+	if l, ok := a.layout(); ok {
+		a.treeList.fix(l.tree.h - 2)
+	}
+	msg := fmt.Sprintf("已連線：%s（%s，%d 張表）", a.conns[a.active].Name, m.sc.Current, len(m.sc.Tables))
+	if m.used != "" {
+		msg = "已切換到 " + m.used
+	}
+	if first || m.used != "" {
+		a.setStatus(msg, false)
+	}
+	return a, nil
+}
+
+func (a App) openTreeItem() (tea.Model, tea.Cmd) {
+	if a.sess == nil || a.treeList.cur >= len(a.tree) {
+		return a, nil
+	}
+	it := a.tree[a.treeList.cur]
+	if it.table != "" {
+		return a.start([]string{"SELECT * FROM " + quoteTable(it.table, a.sess.Dialect()) + " LIMIT 100"})
+	}
+	if a.running {
+		a.setStatus("查詢執行中，先按 Esc 取消", true)
+		return a, nil
+	}
+	if a.schema != nil && it.db == a.schema.Current {
+		return a, nil
+	}
+	a.setStatus("切換到 "+it.db+"…", false)
+	return a, loadSchema(a.sess, it.db)
+}
+
+func quoteTable(t string, d sqlparse.Dialect) string {
+	if d == sqlparse.Postgres {
+		parts := strings.Split(t, ".")
+		for i, p := range parts {
+			parts[i] = `"` + strings.ReplaceAll(p, `"`, `""`) + `"`
+		}
+		return strings.Join(parts, ".")
+	}
+	return "`" + strings.ReplaceAll(t, "`", "``") + "`"
+}
+
+func (a App) execute() (tea.Model, tea.Cmd) {
+	if a.sess == nil {
+		a.setStatus("尚未連線：在左欄的連線上按 Enter", true)
+		return a, nil
+	}
+	if a.running {
+		a.setStatus("查詢執行中，Esc 可取消", true)
+		return a, nil
+	}
+	if a.ed.CompletionOpen() {
+		a.ed, _ = a.ed.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	}
+	d, text := a.sess.Dialect(), a.ed.Value()
+	var stmts []string
+	if s, e, ok := a.ed.SelectedSpan(); ok {
+		sel := text[s:e]
+		for _, sp := range sqlparse.Split(sel, d) {
+			stmts = append(stmts, sel[sp.Start:sp.End])
+		}
+	} else if sp, ok := sqlparse.StatementAt(text, a.ed.CursorOffset(), d); ok {
+		stmts = []string{text[sp.Start:sp.End]}
+	}
+	if len(stmts) == 0 {
+		a.setStatus("游標處沒有可執行的語句", true)
+		return a, nil
+	}
+	if c := a.conns[a.active]; c.Prod {
+		for _, s := range stmts {
+			if !sqlparse.IsReadOnly(s) {
+				a.ov = overlay{kind: ovConfirm, stmts: stmts, conn: c.Name}
+				return a, nil
+			}
+		}
+	}
+	return a.start(stmts)
+}
+
+func (a App) start(stmts []string) (tea.Model, tea.Cmd) {
+	if a.running {
+		a.setStatus("查詢執行中，Esc 可取消", true)
+		return a, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.cancel, a.running = cancel, true
+	a.setStatus("執行中…（Esc 取消）", false)
+	sess, c, hp := a.sess, a.conns[a.active], a.histPath
+	return a, func() tea.Msg {
+		defer cancel()
+		out := execDoneMsg{sess: sess, total: len(stmts)}
+		for _, q := range stmts {
+			r, err := sess.Exec(ctx, q, rowLimit)
+			e := history.Entry{Time: time.Now(), ConnID: c.ID, SQL: q, OK: err == nil}
+			if err != nil {
+				e.Error = db.Sanitize(err.Error(), c)
+				out.err = errors.New(e.Error)
+				if errors.Is(err, context.Canceled) {
+					out.err = context.Canceled
+				}
+				out.reset = out.reset || errors.Is(err, db.ErrSessionReset)
+			} else {
+				e.DurationMS, e.Rows = r.Duration.Milliseconds(), int64(len(r.Rows))
+				if !r.IsQuery {
+					e.Rows = r.RowsAffected
+				}
+				out.reset = out.reset || r.SessionReset
+			}
+			history.Append(hp, e)
+			if err != nil {
+				break
+			}
+			out.n++
+			out.res = r
+			out.wrote = out.wrote || !sqlparse.IsReadOnly(q)
+		}
+		return out
+	}
+}
+
+func (a App) execDone(m execDoneMsg) (tea.Model, tea.Cmd) {
+	a.running, a.cancel = false, nil
+	parts := []string{fmt.Sprintf("共跑 %d 句", m.n)}
+	if m.res != nil {
+		if m.res.IsQuery {
+			a.res.setTable(m.res)
+			parts = append(parts, fmt.Sprintf("%d 筆", len(m.res.Rows)))
+			if m.res.Truncated {
+				parts = append(parts, fmt.Sprintf("只顯示前 %d 筆", rowLimit))
+			}
+		} else {
+			a.res.setText(fmt.Sprintf("影響 %d 筆", m.res.RowsAffected), false)
+			parts = append(parts, fmt.Sprintf("影響 %d 筆", m.res.RowsAffected))
+		}
+		parts = append(parts, m.res.Duration.Round(time.Millisecond).String())
+	}
+	if m.err != nil {
+		text := "錯誤：" + m.err.Error()
+		if errors.Is(m.err, context.Canceled) {
+			text = "查詢已取消"
+		}
+		a.res.setText(text, true)
+		parts = append(parts, fmt.Sprintf("第 %d 句失敗", m.n+1))
+	}
+	if m.reset {
+		parts = append(parts, "session 已重置，SET 與交易狀態已清除")
+	}
+	a.setStatus(strings.Join(parts, "｜"), m.err != nil)
+	a.res.fix()
+	if m.wrote && m.sess == a.sess {
+		return a, loadSchema(m.sess, "")
+	}
+	return a, nil
 }

@@ -2,7 +2,7 @@ unexport GOROOT
 
 GO ?= $(shell command -v go || echo $(HOME)/.local/go/bin/go)
 
-.PHONY: test test-short build install
+.PHONY: test test-short build install testdb
 
 test:
 	$(GO) test ./...
@@ -16,3 +16,6 @@ build:
 install: build
 	mkdir -p $(HOME)/.local/bin
 	cp bin/dbee $(HOME)/.local/bin/dbee
+
+testdb:
+	$(GO) run ./cmd/dbee-testdb
