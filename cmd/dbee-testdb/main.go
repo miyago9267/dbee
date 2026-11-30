@@ -1,5 +1,5 @@
 // Command dbee-testdb 在本機 127.0.0.1 起 MySQL（go-mysql-server）與 PostgreSQL（embedded-postgres），
-// 灌入範例資料，並在 stdout 印出可放進 connections.json 的內容。收到 SIGINT 時關閉。
+// 灌入範例資料，並在 stdout 印出可放進 connections.json 的內容。收到 SIGINT、SIGTERM、SIGHUP 時關閉。
 package main
 
 import (
@@ -46,7 +46,7 @@ func main() {
 }
 
 func run(mysqlPort, pgPort int) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 
 	msrv, mport, err := startMySQL(mysqlPort)
@@ -92,7 +92,7 @@ func startMySQL(port int) (*server.Server, int, error) {
 	pro := memory.NewDBProvider(memory.NewDatabase(dbName))
 	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("port %d 無法使用（可能已被其他程式佔用，可用 --mysql-port 換一個）: %w", port, err)
 	}
 	srv, err := server.NewServer(server.Config{Protocol: "tcp", Listener: l}, sqle.NewDefault(pro), gms.NewContext, memory.NewSessionBuilder(pro), nil)
 	if err != nil {
@@ -107,14 +107,12 @@ func startPostgres(port int) (string, func(), error) {
 	if err != nil {
 		return "", nil, err
 	}
-	if port == 0 {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			return "", nil, err
-		}
-		port = l.Addr().(*net.TCPAddr).Port
-		l.Close()
+	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return "", nil, fmt.Errorf("port %d 無法使用（可能已被其他程式佔用，可用 --pg-port 換一個）: %w", port, err)
 	}
+	port = l.Addr().(*net.TCPAddr).Port
+	l.Close()
 	tmp, err := os.MkdirTemp("", "dbee-testdb-pg-")
 	if err != nil {
 		return "", nil, err
