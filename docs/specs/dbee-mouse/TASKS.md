@@ -27,7 +27,7 @@ created: 2026-11-30
 - [x] **T4 拖曳狀態機、滾輪修正、MouseMode**：`App.drag`（idle / editorSel / resizeV / resizeH）取代編輯區 `inside = true` 特例；修 `wheelDelta`（Wheel Left/Right 不再當垂直）；`View` 改 `MouseModeAllMotion`；buttonless motion 只更新 `hover`；Update 開放有 overlay 時的滑鼠事件進入新的路由（先 stub）。量測連續 1000 個 motion 的 Update+View 耗時。驗收：R43、R19（Wheel Left/Right 部分）、R1。
 - [x] **T5 窗格拖曳與 ui.json**：`uiState` 讀寫（ADR-7）、`layout()` 套比例與最小值 clamp、分隔線命中與拖曳（offset 不跳動）、放開時 `saveUICmd`、啟動讀取、視窗縮小自動 clamp 且不覆寫。驗收：R45、R46。
 - [x] **T6 左欄單擊／雙擊／展開**：連線列、資料庫列、資料表列的單擊與雙擊；`treeRows()` 與 `expanded`；`treeList.top` 改以顯示列計，並依 ADR-5 實作 `rowOf`／`itemAt`／`totalRows`／`treeFix`，把 fix（`app.go:179`、`:292`、`:570-574`）、滾輪 clamp（`:471`）、點擊命中、resize、schema 重載五處全部改走同一組換算（這是 `key()` 路徑上的必要改動，ADR-8）；單擊使用中連線列不重連（R5）；左欄滾輪不動游標。先寫 R54 的失敗測試。驗收：R5-R11、R54。
-- [ ] **T7 結果區選取與捲動**：`click()` 空白處不選、雙擊開儲存格視窗、`fix()` 拆 `clamp()` / `reveal()`、垂直／Shift／Wheel Left/Right 水平捲動。驗收：R12、R13、R19、R20、R21。
+- [x] **T7 結果區選取與捲動**：`click()` 空白處不選、雙擊開儲存格視窗、`fix()` 拆 `clamp()` / `reveal()`、垂直／Shift／Wheel Left/Right 水平捲動。驗收：R12、R13、R19、R20、R21。
 - [ ] **T8 結果區排序**：`order` / `sortCol` / `sortDir`、數字欄判定、穩定排序、NULL 最後、表頭 `^`/`v`、`cell()`/`csv()`/`json()`/`click()` 走 `order`、游標跟著原列。驗收：R14-R18、R22。
 - [ ] **T9 彈出視窗滑鼠**：確認視窗按鈕與 `openedAt` 保險；儲存格視窗滾輪與點外關閉；歷史單擊／滾輪／點外關閉；新增 `ovConns` 連線選擇視窗（點使用中連線只關閉）；確認視窗依 ADR-9 重排（按鈕固定在內框最後一行，高度不足先縮提示、空白、語句），`confirmButtons` 以實際位置回報；`insertHistory` 的 `sess == nil` 已有保護，只補 R42 回歸測試。驗收：R36-R38、R40-R42、R48（連線選擇視窗部分）、R55。
 - [ ] **T10 編輯區**：`editor` 新增 `PopupRect`、補全單擊與滾輪（在 `editor.mouse` 內）、`SelectWord`、`SelectLine`、`Cut`、`Copy`、`Paste`、`SelectAll`、`HasSelection`、`HasClip`；App 在 `n==2/3` 時呼叫選字／選行。驗收：R39、R43、R44。

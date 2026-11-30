@@ -209,7 +209,7 @@ func (a *App) resize() {
 	a.ed.SetSize(l.edit.w-2, l.edit.h-2)
 	a.res.w, a.res.h = l.res.w-2, l.res.h-2
 	if a.res.isTable() {
-		a.res.fix()
+		a.res.clamp()
 	}
 	a.connList.fix(l.conns.h - 2)
 	a.treeFix()
@@ -511,7 +511,6 @@ func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 		if !p.r.has(mo.X, mo.Y) {
 			continue
 		}
-		x, y := mo.X-p.r.x-1, mo.Y-p.r.y-1
 		if isClick {
 			a.setFocus(p.p)
 		}
@@ -519,10 +518,13 @@ func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 		case paneEditor:
 			return a.toEditor(m, l)
 		case paneResult:
-			if isClick && mo.Button == tea.MouseLeft {
-				a.res.click(x, y)
-			} else if isWheel {
-				a.res.scroll(wheelDelta(mo))
+			if isWheel {
+				dx := wheelH(mo)
+				if dx == 0 {
+					a.res.scroll(wheelDelta(mo), 0)
+				} else {
+					a.res.scroll(0, dx)
+				}
 			}
 		case paneConns, paneTree:
 			lst, n := &a.connList, len(a.conns)
@@ -564,6 +566,18 @@ func wheelDelta(m tea.Mouse) int {
 		return -3
 	case tea.MouseWheelDown:
 		return 3
+	}
+	return 0
+}
+
+// wheelH 是水平捲動的刻度：Wheel Left/Right，或 Shift+滾輪上下。
+func wheelH(m tea.Mouse) int {
+	shift := m.Mod&tea.ModShift != 0
+	switch {
+	case m.Button == tea.MouseWheelLeft, shift && m.Button == tea.MouseWheelUp:
+		return -1
+	case m.Button == tea.MouseWheelRight, shift && m.Button == tea.MouseWheelDown:
+		return 1
 	}
 	return 0
 }
@@ -813,7 +827,7 @@ func (a App) execDone(m execDoneMsg) (tea.Model, tea.Cmd) {
 		parts = append(parts, "交易已 aborted，請執行 ROLLBACK")
 	}
 	a.setStatus(strings.Join(parts, "｜"), m.err != nil)
-	a.res.fix()
+	a.res.reveal()
 	if m.wrote && m.sess == a.sess {
 		return a, loadSchema(m.sess, "")
 	}

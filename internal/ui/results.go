@@ -63,10 +63,27 @@ func (v *resultView) move(dr, dc int) {
 	}
 	v.cr = min(max(v.cr+dr, 0), max(len(v.rows)-1, 0))
 	v.cc = min(max(v.cc+dc, 0), max(len(v.cols)-1, 0))
-	v.fix()
+	v.reveal()
 }
 
-func (v *resultView) fix() {
+// clamp 只把捲動位置限制在內容範圍內，不理會游標（滾輪與縮放用）。
+func (v *resultView) clamp() {
+	v.top = min(max(v.top, 0), max(len(v.rows)-v.bodyH(), 0))
+	v.leftCol = min(max(v.leftCol, 0), v.maxLeft())
+}
+
+// maxLeft 是水平捲動的上限：最後一欄剛好完整可見的最左欄。
+func (v *resultView) maxLeft() int {
+	last := len(v.cols) - 1
+	c := max(last, 0)
+	for c > 0 && v.span(c-1, last) <= v.w {
+		c--
+	}
+	return c
+}
+
+// reveal 捲動到游標可見（鍵盤移動與點擊用）。
+func (v *resultView) reveal() {
 	if v.cr < v.top {
 		v.top = v.cr
 	}
@@ -87,9 +104,10 @@ func (v *resultView) span(a, b int) int {
 	return n - 1
 }
 
-func (v *resultView) scroll(d int) {
+func (v *resultView) scroll(dy, dx int) {
 	if v.isTable() {
-		v.top = min(max(v.top+d, 0), max(len(v.rows)-v.bodyH(), 0))
+		v.top, v.leftCol = v.top+dy, v.leftCol+dx
+		v.clamp()
 	}
 }
 
@@ -121,21 +139,6 @@ func (v *resultView) key(s string) bool {
 		return false
 	}
 	return true
-}
-
-func (v *resultView) click(x, y int) {
-	if !v.isTable() || y < 1 {
-		return
-	}
-	v.cr = min(v.top+y-1, max(len(v.rows)-1, 0))
-	for c, used := v.leftCol, 0; c < len(v.cols); c++ {
-		used += v.widths[c] + 1
-		if x < used {
-			v.cc = c
-			break
-		}
-	}
-	v.fix()
 }
 
 func (v *resultView) cell() (string, bool) {

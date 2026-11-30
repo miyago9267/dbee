@@ -129,7 +129,18 @@ func (a App) dispatchPress(r region, m tea.MouseMsg, n int) (App, tea.Cmd, bool)
 	case regTreeCol:
 		a.setFocus(paneTree)
 		return a, nil, false
-	case regEditor, regResGrid, regPane:
+	case regResGrid:
+		mo := m.Mouse()
+		a.setFocus(paneResult)
+		if row, col, head, ok := a.res.at(mo.X-r.r.x, mo.Y-r.r.y); ok && !head {
+			a.res.cr, a.res.cc = row, col
+			a.res.reveal()
+			if c, ok := a.res.cell(); ok && n == 2 {
+				a.ov = overlay{kind: ovCell, text: prettyJSON(c)}
+			}
+		}
+		return a, nil, false
+	case regEditor, regPane:
 		if r.kind == regEditor {
 			a.drag = dragEditor
 		}
