@@ -220,15 +220,29 @@ created: 2026-11-30
 | 1 | 結果剛好 1000 筆 / 1001 筆 | Truncated 為 false / true | [x] |
 | 2 | Split 含引號、註解、$$ 內的分號 | 不在這些位置切開 | [x] |
 | 3 | IsReadOnly("EXPLAIN ANALYZE ...") 與 WITH ... DELETE | false | [x] |
-| 4 | 連線檔權限 644 | Load 回 warning | [x] |
+| 4 | 連線檔權限 644 | Load 回 warning，訊息短到 160 欄狀態列放得下 | [x] |
 
 ### 錯誤處理
 
 | # | 測試 | 預期結果 | 狀態 |
 |---|------|----------|------|
 | 1 | 連線失敗的錯誤訊息 | 不含 url 與密碼，含 *** | [x] |
-| 2 | 查詢被取消後 | 自動重連，狀態列提示 session 已重置 | [x] |
+| 2 | 查詢被取消後 | MySQL 與 PostgreSQL 都不斷線、不重置；僅真的重連時才提示 session 已重置 | [x] |
 | 3 | persistence.json 含不支援的 type | 該筆跳過，其餘匯入 | [x] |
+
+## v0.1 日常使用體驗修正
+
+| # | 測試 | 預期結果 | 狀態 |
+|---|------|----------|------|
+| 1 | StatementAt：游標在兩句之間的空白 | 比較前一句結尾行與下一句開頭行，離哪個近挑哪個，一樣近挑前一句；只有前一句時挑前一句（TestStatementAt） | [x] |
+| 2 | Enter 換到空行後 Ctrl+R（tmux 實測） | 執行上一句 | [x] |
+| 3 | PostgreSQL 在交易內 SELECT 超過 1000 筆後 ROLLBACK | 資料回復，SessionReset 為 false（TestIntegrationPostgresTruncateKeepsSession） | [x] |
+| 4 | PostgreSQL 截斷後 SHOW 先前 SET 的值 | 值還在 | [x] |
+| 5 | PostgreSQL Esc 取消（含交易內） | session 變數還在；交易內取消後回 ErrTxAborted，狀態列提示 ROLLBACK（TestIntegrationPostgresCancelKeepsSession） | [x] |
+| 6 | PostgreSQL 帶 RETURNING 的語句超過 1000 筆 | 讀完、只留前 1000 筆、不重置 | [x] |
+| 7 | Ctrl+P 選歷史（TestInsertHistoryPlacement） | 編輯區空的直接放；否則插在游標所在語句之後、前面空一行，游標移到新語句 | [x] |
+| 8 | 窗格標題（TestPaneTitlesMatchAltKeys） | 左欄 1、編輯區 2、結果區 3，與 Alt+1/2/3 一致 | [x] |
+| 9 | Ctrl+/（TestCommentToggleVSCodeStyle） | `-- ` 加在選取行最小縮排之後；認得縮排過的 `-- `；空白行略過 | [x] |
 
 ## 備註
 

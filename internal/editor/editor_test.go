@@ -478,6 +478,29 @@ func TestCommentToggleMultiline(t *testing.T) {
 	}
 }
 
+func TestCommentToggleVSCodeStyle(t *testing.T) {
+	tests := []struct {
+		name, in, once string
+		back           bool // 再切換一次要回到原文
+	}{
+		{"min indent is used", "  a\n    b", "  -- a\n  --   b", true},
+		{"blank lines skipped", "a\n\n  \nb", "-- a\n\n  \n-- b", true},
+		{"already indented comment toggles off", "  -- a\n    -- b", "  a\n    b", false},
+		{"comment without space", "  --a", "  a", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := keys(withText(tt.in), "ctrl+home", "ctrl+shift+end", "ctrl+/")
+			if m.Value() != tt.once {
+				t.Fatalf("got %q want %q", m.Value(), tt.once)
+			}
+			if got := keys(m, "ctrl+/").Value(); tt.back && got != tt.in {
+				t.Fatalf("toggle back: %q want %q", got, tt.in)
+			}
+		})
+	}
+}
+
 func TestCommentKeepsCursorOnText(t *testing.T) {
 	m := withText("select 1")
 	m = keys(m, "home", "right")

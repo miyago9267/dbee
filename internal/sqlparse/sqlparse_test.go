@@ -83,15 +83,15 @@ func TestStatementAt(t *testing.T) {
 		{"inside statement", text, 3, "SELECT 1;"},
 		{"cursor at statement start", text, 0, "SELECT 1;"},
 		{"cursor right after semicolon returns that statement", text, 9, "SELECT 1;"},
-		{"blank line after semicolon goes to next statement", text, 10, "SELECT 2  ;"},
+		{"blank line equidistant from both statements picks previous", text, 10, "SELECT 1;"},
 		{"blank line before next statement goes to next statement", text, 11, "SELECT 2  ;"},
 		{"gap on same line as previous end returns previous statement", text, 26, "SELECT 2  ;"},
 		{"cursor right after semicolon of second statement returns it", text, 24, "SELECT 2  ;"},
 		{"cursor at start of third statement returns it", text, 27, "SELECT 3"},
 		{"cursor inside whitespace before semicolon is inside the statement", text, 22, "SELECT 2  ;"},
 		{"last statement without semicolon end", text, 36, "SELECT 3"},
-		{"after last statement on later line returns false", text, len(text), ""},
-		{"blank line after last statement returns false", text, 37, ""},
+		{"only previous statement and no next picks previous", text, len(text), "SELECT 3"},
+		{"blank line after last statement picks previous", text, 37, "SELECT 3"},
 		{"same line after last statement without semicolon returns it", "SELECT 1;   ", 11, "SELECT 1;"},
 		{"no statements", "  -- hi\n", 3, ""},
 		{"empty text", "", 0, ""},
@@ -99,7 +99,11 @@ func TestStatementAt(t *testing.T) {
 		{"beyond end clamps", "SELECT 1", 99, "SELECT 1"},
 		{"inside quoted semicolon", "SELECT 'a;b'; SELECT 2", 10, "SELECT 'a;b';"},
 		{"trailing comment same line returns previous", "SELECT 1; -- note\nSELECT 2", 14, "SELECT 1;"},
-		{"comment line above goes to next statement", "SELECT 1;\n-- note\nSELECT 2", 12, "SELECT 2"},
+		{"comment line equidistant picks previous", "SELECT 1;\n-- note\nSELECT 2", 12, "SELECT 1;"},
+		{"enter after statement then blank line picks that statement", "SELECT 1;\n", 10, "SELECT 1;"},
+		{"closer to next statement line picks next", "SELECT 1;\n\n\nSELECT 2", 11, "SELECT 2"},
+		{"closer to previous statement line picks previous", "SELECT 1;\n\n\n\nSELECT 2", 11, "SELECT 1;"},
+		{"before first statement picks next", "\n\nSELECT 2", 0, "SELECT 2"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -231,5 +235,35 @@ func TestFirstKeywordAndReturnsRows(t *testing.T) {
 				t.Errorf("ReturnsRows = %v, want %v", got, tt.rows)
 			}
 		})
+	}
+}
+
+func TestCursorable(t *testing.T) {
+	tests := []struct {
+		sql  string
+		want bool
+	}{
+		{"SELECT 1", true},
+		{"select * from t;", true},
+		{"(SELECT 1) UNION (SELECT 2)", true},
+		{"VALUES (1), (2)", true},
+		{"TABLE t", true},
+		{"-- c\nWITH a AS (SELECT 1) SELECT * FROM a", true},
+		{"SELECT 'INTO', \"update\" FROM t", true},
+		{"SELECT * FROM t FOR UPDATE", true},
+		{"WITH a AS (DELETE FROM t RETURNING *) SELECT * FROM a", false},
+		{"WITH a AS (SELECT 1) INSERT INTO t SELECT * FROM a RETURNING *", false},
+		{"INSERT INTO t VALUES (1) RETURNING id", false},
+		{"SELECT * INTO n FROM t", false},
+		{"EXPLAIN SELECT 1", false},
+		{"SHOW search_path", false},
+		{"SELECT 1; SELECT 2", false},
+		{"SELECT 'oops", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		if got := Cursorable(tt.sql, Postgres); got != tt.want {
+			t.Errorf("Cursorable(%q) = %v, want %v", tt.sql, got, tt.want)
+		}
 	}
 }

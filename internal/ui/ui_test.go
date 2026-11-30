@@ -435,3 +435,49 @@ func TestBlurClosesCompletionSoEscCancels(t *testing.T) {
 		t.Fatal("Esc 應取消查詢")
 	}
 }
+
+func TestInsertHistoryPlacement(t *testing.T) {
+	a := connect(t, newApp(t), 0)
+	tests := []struct {
+		name, text string
+		cursor     int
+		want       string
+		wantCursor int
+	}{
+		{"empty editor inserts directly", "", 0, "SELECT 9", 8},
+		{"blank-only editor is treated as empty", " \n", 0, "SELECT 9", 8},
+		{"after last statement with blank line", "SELECT 1;", 3, "SELECT 1;\n\nSELECT 9", 11},
+		{"statement without semicolon gets one", "select 1", 8, "select 1;\n\nSELECT 9", 11},
+		{"inserted after cursor statement and before the next", "SELECT 1;\nSELECT 2;", 3, "SELECT 1;\n\nSELECT 9;\n\nSELECT 2;", 11},
+		{"multi-line statement inserts after its last line", "SELECT 1\nFROM t;\nSELECT 2;", 2, "SELECT 1\nFROM t;\n\nSELECT 9;\n\nSELECT 2;", 18},
+		{"comments only appends at end", "-- note", 3, "-- note\n\nSELECT 9", 9},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a.ed.SetValue(tt.text)
+			a.ed.SetCursorOffset(tt.cursor)
+			a.insertHistory("SELECT 9")
+			if a.ed.Value() != tt.want || a.ed.CursorOffset() != tt.wantCursor {
+				t.Errorf("got %q cursor %d, want %q cursor %d", a.ed.Value(), a.ed.CursorOffset(), tt.want, tt.wantCursor)
+			}
+		})
+	}
+}
+
+func TestPaneTitlesMatchAltKeys(t *testing.T) {
+	a := connect(t, newApp(t), 0)
+	v := a.View().Content
+	for _, want := range []string{"1 連線", "1 資料庫", "2 編輯區", "3 結果"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("畫面缺少窗格標題 %q", want)
+		}
+	}
+}
+
+func TestStatusHintsRollbackWhenTxAborted(t *testing.T) {
+	a := connect(t, newApp(t), 0)
+	a = send(t, a, execDoneMsg{sess: a.sess, err: context.Canceled, txFailed: true})
+	if !strings.Contains(a.status, "ROLLBACK") || !a.statusErr {
+		t.Fatalf("status=%q", a.status)
+	}
+}

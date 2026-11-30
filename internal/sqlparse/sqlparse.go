@@ -53,29 +53,35 @@ func Split(text string, d Dialect) []Span {
 }
 
 // StatementAt 回傳 offset 所在的語句；沒有語句時 ok 為 false。
-// offset 在語句內或緊接在其分號後面時回傳該句；在語句之間時，若與前一句結尾同一行則回傳前一句，
-// 否則回傳之後的下一句。
+// offset 在語句內或緊接在其分號後面時回傳該句；在語句之間時，比較前一句結尾所在行與下一句開頭所在行
+// 離游標哪個近，一樣近取前一句；只有前一句沒有下一句時取前一句，只有下一句時取下一句。
 func StatementAt(text string, offset int, d Dialect) (Span, bool) {
 	offset = max(0, min(offset, len(text)))
 	spans := Split(text, d)
-	prev := -1
+	prev, next := -1, -1
 	for i, s := range spans {
 		if offset >= s.Start && offset <= s.End {
 			return s, true
 		}
 		if s.End < offset {
 			prev = i
+		} else if next < 0 {
+			next = i
 		}
 	}
-	if prev >= 0 && !strings.Contains(text[spans[prev].End:offset], "\n") {
+	switch {
+	case prev < 0 && next < 0:
+		return Span{}, false
+	case next < 0:
+		return spans[prev], true
+	case prev < 0:
+		return spans[next], true
+	}
+	line := func(i int) int { return strings.Count(text[:i], "\n") }
+	if line(offset)-line(spans[prev].End) <= line(spans[next].Start)-line(offset) {
 		return spans[prev], true
 	}
-	for _, s := range spans {
-		if s.Start > offset {
-			return s, true
-		}
-	}
-	return Span{}, false
+	return spans[next], true
 }
 
 var writeWords = map[string]bool{
@@ -188,4 +194,29 @@ func ReturnsRows(stmt string, d Dialect) bool {
 		}
 	}
 	return queryWords[first]
+}
+
+// Cursorable 判斷 stmt 能不能放進 PostgreSQL 的 DECLARE CURSOR：單一語句，以 SELECT、VALUES、TABLE 開頭，
+// 或以 WITH 開頭且沒有會寫入的 CTE；含 INTO 的 SELECT INTO 不行。
+func Cursorable(stmt string, d Dialect) bool {
+	toks, ok := words(stmt, profileOf(d))
+	if !ok {
+		return false
+	}
+	if n := len(toks); n > 0 && toks[n-1] == ";" {
+		toks = toks[:n-1]
+	}
+	first := ""
+	for _, t := range toks {
+		switch {
+		case t == ";" || t == "INTO":
+			return false
+		case t == "(" || t == ")":
+		case first == "":
+			first = t
+		case first == "WITH" && (t == "INSERT" || t == "UPDATE" || t == "DELETE" || t == "MERGE"):
+			return false
+		}
+	}
+	return first == "SELECT" || first == "VALUES" || first == "TABLE" || first == "WITH"
 }

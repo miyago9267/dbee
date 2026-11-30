@@ -481,3 +481,103 @@ func TestIntegrationErrorsAreSanitized(t *testing.T) {
 		}
 	})
 }
+
+func pgBigTable(t *testing.T, s Session, rows int) string {
+	t.Helper()
+	tbl := uniq("t_cur", t)
+	must(t, s, fmt.Sprintf("CREATE TABLE %s (id INT PRIMARY KEY)", tbl))
+	must(t, s, fmt.Sprintf("INSERT INTO %s SELECT g FROM generate_series(1, %d) g", tbl, rows))
+	return tbl
+}
+
+func TestIntegrationPostgresTruncateKeepsSession(t *testing.T) {
+	c := startPostgres(t)
+	s, err := Open(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	tbl := pgBigTable(t, s, 1500)
+
+	t.Run("SET survives truncation", func(t *testing.T) {
+		must(t, s, "SET application_name = 'dbee_keep'")
+		r := must(t, s, "SELECT * FROM "+tbl)
+		if !r.Truncated || len(r.Rows) != 1000 || r.SessionReset {
+			t.Fatalf("truncated=%v rows=%d reset=%v", r.Truncated, len(r.Rows), r.SessionReset)
+		}
+		if got := cell(t, must(t, s, "SHOW application_name"), 0, 0); got != "dbee_keep" {
+			t.Errorf("application_name = %q", got)
+		}
+	})
+
+	t.Run("transaction survives truncation and rolls back", func(t *testing.T) {
+		must(t, s, "BEGIN")
+		must(t, s, "DELETE FROM "+tbl+" WHERE id <= 10")
+		r := must(t, s, "SELECT * FROM "+tbl)
+		if !r.Truncated || r.SessionReset {
+			t.Fatalf("truncated=%v reset=%v", r.Truncated, r.SessionReset)
+		}
+		if got := cell(t, must(t, s, "SELECT count(*) FROM "+tbl), 0, 0); got != "1490" {
+			t.Errorf("inside tx count = %s, want 1490", got)
+		}
+		must(t, s, "ROLLBACK")
+		if got := cell(t, must(t, s, "SELECT count(*) FROM "+tbl), 0, 0); got != "1500" {
+			t.Errorf("after rollback count = %s, want 1500", got)
+		}
+	})
+
+	t.Run("non-cursor statement reads everything without reset", func(t *testing.T) {
+		r := must(t, s, "UPDATE "+tbl+" SET id = id RETURNING id")
+		if !r.Truncated || len(r.Rows) != 1000 || r.SessionReset {
+			t.Fatalf("truncated=%v rows=%d reset=%v", r.Truncated, len(r.Rows), r.SessionReset)
+		}
+		if got := cell(t, must(t, s, "SHOW application_name"), 0, 0); got != "dbee_keep" {
+			t.Errorf("application_name = %q", got)
+		}
+	})
+
+	t.Run("cursor statement does not leave a transaction open", func(t *testing.T) {
+		must(t, s, "SELECT * FROM "+tbl)
+		if st := s.(*session).txStatus(); st != 'I' {
+			t.Errorf("txStatus = %c, want I", st)
+		}
+	})
+}
+
+func TestIntegrationPostgresCancelKeepsSession(t *testing.T) {
+	c := startPostgres(t)
+	s, err := Open(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	cancelled := func(q string) error {
+		ctx, cancel := context.WithCancel(context.Background())
+		go func() { time.Sleep(300 * time.Millisecond); cancel() }()
+		_, err := s.Exec(ctx, q, 1000)
+		if err == nil || !errors.Is(err, context.Canceled) || errors.Is(err, ErrSessionReset) {
+			t.Fatalf("err = %v, want canceled without session reset", err)
+		}
+		return err
+	}
+	tbl := pgBigTable(t, s, 10)
+	must(t, s, "SET application_name = 'dbee_keep'")
+
+	cancelled("SELECT pg_sleep(30)")
+	if got := cell(t, must(t, s, "SHOW application_name"), 0, 0); got != "dbee_keep" {
+		t.Errorf("application_name after cancel = %q", got)
+	}
+	cancelled("UPDATE " + tbl + " SET id = id WHERE id = 1 AND pg_sleep(30)::text IS NOT NULL") // 不是 cursor 路徑時也一樣
+	if got := cell(t, must(t, s, "SHOW application_name"), 0, 0); got != "dbee_keep" {
+		t.Errorf("application_name after cancel = %q", got)
+	}
+
+	must(t, s, "BEGIN")
+	if err := cancelled("SELECT pg_sleep(30)"); !errors.Is(err, ErrTxAborted) {
+		t.Errorf("cancel inside tx: err = %v, want ErrTxAborted", err)
+	}
+	must(t, s, "ROLLBACK")
+	if got := cell(t, must(t, s, "SHOW application_name"), 0, 0); got != "dbee_keep" {
+		t.Errorf("application_name after rollback = %q", got)
+	}
+}

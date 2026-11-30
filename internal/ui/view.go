@@ -18,9 +18,9 @@ func (a App) View() tea.View {
 	} else {
 		bh := a.h - 1
 		left := append(box("1 連線", a.connLines(l.conns.w-2), l.conns.w, l.conns.h, a.focus == paneConns),
-			box("2 資料庫", a.treeLines(l.tree.w-2), l.tree.w, l.tree.h, a.focus == paneTree)...)
-		right := append(box("3 編輯區", strings.Split(a.ed.View(), "\n"), l.edit.w, l.edit.h, a.focus == paneEditor),
-			box("4 結果", a.res.lines(), l.res.w, l.res.h, a.focus == paneResult)...)
+			box("1 資料庫", a.treeLines(l.tree.w-2), l.tree.w, l.tree.h, a.focus == paneTree)...)
+		right := append(box("2 編輯區", strings.Split(a.ed.View(), "\n"), l.edit.w, l.edit.h, a.focus == paneEditor),
+			box("3 結果", a.res.lines(), l.res.w, l.res.h, a.focus == paneResult)...)
 		rows := make([]string, 0, a.h)
 		for i := 0; i < bh; i++ {
 			rows = append(rows, left[i]+right[i])

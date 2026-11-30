@@ -382,27 +382,46 @@ func (m *Model) selRows() (int, int) {
 	return a.row, b.row
 }
 
+// toggleComment 照 VSCode：非空白行都已註解就拿掉，否則把 "-- " 加在這些行最小縮排之後；空白行略過。
 func (m *Model) toggleComment() {
 	a, b := m.selRows()
-	nonBlank, allCommented := false, true
+	minIndent, allCommented := -1, true
 	for r := a; r <= b; r++ {
-		if l := m.lines[r]; strings.TrimSpace(string(l)) != "" {
-			nonBlank = true
-			allCommented = allCommented && len(l) >= 2 && l[0] == '-' && l[1] == '-'
+		l := m.lines[r]
+		if strings.TrimSpace(string(l)) == "" {
+			continue
 		}
+		n := indentLen(l)
+		if minIndent < 0 || n < minIndent {
+			minIndent = n
+		}
+		allCommented = allCommented && len(l) >= n+2 && l[n] == '-' && l[n+1] == '-'
 	}
-	uncomment := nonBlank && allCommented
+	if minIndent < 0 {
+		return
+	}
 	m.mapRows(a, b, func(l []rune) []rune {
-		switch {
-		case uncomment && len(l) >= 3 && l[0] == '-' && l[1] == '-' && l[2] == ' ':
-			return l[3:]
-		case uncomment && len(l) >= 2 && l[0] == '-' && l[1] == '-':
-			return l[2:]
-		case uncomment, nonBlank && strings.TrimSpace(string(l)) == "":
+		if strings.TrimSpace(string(l)) == "" {
 			return nil
 		}
-		return append([]rune("-- "), l...)
+		if !allCommented {
+			return append(append(append([]rune(nil), l[:minIndent]...), []rune("-- ")...), l[minIndent:]...)
+		}
+		n := indentLen(l)
+		k := n + 2
+		if k < len(l) && l[k] == ' ' {
+			k++
+		}
+		return append(append([]rune(nil), l[:n]...), l[k:]...)
 	})
+}
+
+func indentLen(l []rune) int {
+	n := 0
+	for n < len(l) && (l[n] == ' ' || l[n] == '\t') {
+		n++
+	}
+	return n
 }
 
 func (m *Model) indent() {

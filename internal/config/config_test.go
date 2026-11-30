@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"github.com/charmbracelet/x/ansi"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,6 +79,10 @@ func TestLoad(t *testing.T) {
 			}
 			if len(warns) != tt.wantWarn {
 				t.Errorf("warnings = %q, want %d", warns, tt.wantWarn)
+			}
+			// 160 欄的狀態列要放得下兩則一起出現的 warning
+			if w := ansi.StringWidth(strings.Join(warns, "；")); w > 80 {
+				t.Errorf("warnings too long (%d cols): %q", w, warns)
 			}
 			for _, w := range warns {
 				if strings.Contains(w, "SECRET") {

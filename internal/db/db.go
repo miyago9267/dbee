@@ -29,8 +29,11 @@ func init() {
 // Value 是單一儲存格；nil 代表 NULL。
 type Value = *string
 
-// ErrSessionReset 表示連線因取消而斷掉並已重連，USE 以外的 session 狀態（SET、交易）已清除。
+// ErrSessionReset 表示連線斷掉並已重連，USE 以外的 session 狀態（SET、交易）已清除。
 var ErrSessionReset = errors.New("session 已重置：連線已重建，目前資料庫已恢復，SET 與交易狀態已清除")
+
+// ErrTxAborted 表示 PostgreSQL 交易因語句失敗或被取消進入 aborted 狀態，需要 ROLLBACK。
+var ErrTxAborted = errors.New("交易已進入 aborted 狀態，需要 ROLLBACK")
 
 // Result 是一次語句執行的結果。
 type Result struct {
@@ -40,7 +43,7 @@ type Result struct {
 	IsQuery      bool // false 表示寫入類語句，看 RowsAffected
 	RowsAffected int64
 	Duration     time.Duration
-	SessionReset bool // 執行過程中連線被重建，見 ErrSessionReset
+	SessionReset bool // 執行過程中連線真的被重建，見 ErrSessionReset
 }
 
 // Schema 是目前連線的資料庫與資料表結構。
@@ -51,7 +54,7 @@ type Schema struct {
 }
 
 // Session 綁定單一 *sql.Conn，USE、SET、交易等 session 狀態會保留。
-// 查詢被取消導致連線斷掉時，實作需自動重連並讓呼叫端知道 session 狀態已重置。
+// 連線斷掉時，實作需自動重連並讓呼叫端知道 session 狀態已重置；取消查詢不得斷線。
 // 所有錯誤訊息必須先遮蔽 url 與密碼。
 type Session interface {
 	// Exec 執行單一語句，最多回傳 limit 筆（實作需多抓 1 筆判斷 Truncated）。
@@ -71,7 +74,7 @@ type session struct {
 	d      sqlparse.Dialect
 	db     *sql.DB
 	conn   *sql.Conn
-	connID int64  // MySQL CONNECTION_ID()，取消時用來 KILL QUERY
+	connID int64  // MySQL CONNECTION_ID() 或 PostgreSQL pg_backend_pid()，取消時用來中止查詢
 	curDB  string // MySQL 目前資料庫，重連後恢復
 }
 
@@ -115,7 +118,7 @@ func (s *session) openDB(u string) (*sql.DB, error) {
 	return sql.OpenDB(conn), nil
 }
 
-// connect 在 s.db 上取得新的固定連線；MySQL 並記下 CONNECTION_ID() 與目前資料庫。
+// connect 在 s.db 上取得新的固定連線，並記下連線編號（MySQL 另記目前資料庫）。
 func (s *session) connect(ctx context.Context) error {
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
@@ -128,6 +131,9 @@ func (s *session) connect(ctx context.Context) error {
 			return err
 		}
 		s.curDB = cur.String
+	} else if err := conn.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&s.connID); err != nil {
+		conn.Close()
+		return err
 	}
 	s.conn = conn
 	return nil

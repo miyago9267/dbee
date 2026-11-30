@@ -2,7 +2,9 @@
 package editor
 
 import (
+	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
@@ -98,6 +100,16 @@ func (m *Model) SetDialect(d sqlparse.Dialect) {
 
 // CursorOffset 回傳游標在 Value() 中的 byte offset。
 func (m Model) CursorOffset() int { return m.offset(m.cur) }
+
+// SetCursorOffset 把游標移到 Value() 中的 byte offset 並取消選取。
+func (m *Model) SetCursorOffset(off int) {
+	off = max(0, min(off, len(m.text)))
+	row := sort.Search(len(m.rowStart), func(i int) bool { return m.rowStart[i] > off }) - 1
+	m.cur = pos{row, utf8.RuneCountInString(m.text[m.rowStart[row]:off])}
+	m.sel, m.typing, m.want = false, false, -1
+	m.comp.open = false
+	m.ensureVisible()
+}
 
 // SelectedText 回傳選取文字；沒有選取時 ok 為 false。
 func (m Model) SelectedText() (string, bool) {

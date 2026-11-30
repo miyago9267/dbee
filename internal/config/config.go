@@ -48,11 +48,11 @@ func Load(path string) ([]Connection, []string, error) {
 	}
 	var warnings []string
 	if fi, err := os.Stat(path); err == nil && fi.Mode().Perm()&^0o600 != 0 {
-		warnings = append(warnings, fmt.Sprintf("%s 權限為 %04o，建議 chmod 600", path, fi.Mode().Perm()))
+		warnings = append(warnings, fmt.Sprintf("%s 權限 %04o，請 chmod 600", filepath.Base(path), fi.Mode().Perm()))
 	}
 	dir := filepath.Dir(path)
 	if fi, err := os.Stat(dir); err == nil && fi.Mode().Perm()&^0o700 != 0 {
-		warnings = append(warnings, fmt.Sprintf("%s 權限為 %04o，建議 chmod 700", dir, fi.Mode().Perm()))
+		warnings = append(warnings, fmt.Sprintf("設定目錄權限 %04o，請 chmod 700", fi.Mode().Perm()))
 	}
 	return conns, warnings, nil
 }

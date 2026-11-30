@@ -83,6 +83,7 @@ type execDoneMsg struct {
 	wrote    bool
 	reset    bool
 	stopped  bool
+	txFailed bool
 }
 
 // New 建立 App：讀連線檔（不存在時從 nvim-dbee 匯入）並還原編輯區。
@@ -354,7 +355,7 @@ func (a App) overlayKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			a.ov.hcur = min(a.ov.hcur+1, max(len(a.ov.match)-1, 0))
 		case "enter":
 			if e, ok := a.ov.selected(); ok {
-				a.ed.InsertText(e.SQL)
+				a.insertHistory(e.SQL)
 				a.setFocus(paneEditor)
 			}
 			a.ov = overlay{}
@@ -371,6 +372,41 @@ func (a App) overlayKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return a, nil
+}
+
+// insertHistory 把歷史語句放回編輯區：空的直接放；否則插在游標所在語句那一行之後，前後各空一行，游標移到新語句。
+func (a *App) insertHistory(q string) {
+	q = strings.TrimSpace(q)
+	text := a.ed.Value()
+	if strings.TrimSpace(text) == "" {
+		a.ed.SetValue(q)
+		return
+	}
+	end := len(text)
+	if sp, ok := sqlparse.StatementAt(text, a.ed.CursorOffset(), a.sess.Dialect()); ok {
+		end = sp.End
+		if text[end-1] != ';' {
+			// 沒有分號的語句會和後面插入的語句併成一句
+			a.ed.SetCursorOffset(end)
+			a.ed.InsertText(";")
+			text, end = a.ed.Value(), end+1
+		}
+	}
+	if i := strings.IndexByte(text[end:], '\n'); i >= 0 {
+		end += i
+	} else {
+		end = len(text)
+	}
+	ins := "\n\n" + q
+	if strings.TrimSpace(text[end:]) != "" {
+		if !strings.HasSuffix(q, ";") {
+			ins += ";"
+		}
+		ins += "\n"
+	}
+	a.ed.SetCursorOffset(end)
+	a.ed.InsertText(ins)
+	a.ed.SetCursorOffset(end + 2)
 }
 
 func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
@@ -632,6 +668,7 @@ func (a App) start(stmts []string) (tea.Model, tea.Cmd) {
 					out.err = context.Canceled
 				}
 				out.reset = out.reset || errors.Is(err, db.ErrSessionReset)
+				out.txFailed = errors.Is(err, db.ErrTxAborted)
 			} else {
 				e.DurationMS, e.Rows = r.Duration.Milliseconds(), int64(len(r.Rows))
 				if !r.IsQuery {
@@ -685,6 +722,9 @@ func (a App) execDone(m execDoneMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.reset {
 		parts = append(parts, "session 已重置，SET 與交易狀態已清除")
+	}
+	if m.txFailed {
+		parts = append(parts, "交易已 aborted，請執行 ROLLBACK")
 	}
 	a.setStatus(strings.Join(parts, "｜"), m.err != nil)
 	a.res.fix()

@@ -11,6 +11,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+
 	"github.com/miyago9267/dbee/internal/sqlparse"
 )
 
@@ -32,7 +35,7 @@ func (s *session) Exec(ctx context.Context, q string, limit int) (*Result, error
 	if err != nil {
 		return nil, s.finish(ctx, err)
 	}
-	if res.Truncated {
+	if res.Truncated && s.d == sqlparse.MySQL {
 		res.SessionReset = s.recoverConn() == ErrSessionReset
 	}
 	if s.d == sqlparse.MySQL && sqlparse.FirstKeyword(q, s.d) == "USE" {
@@ -43,13 +46,9 @@ func (s *session) Exec(ctx context.Context, q string, limit int) (*Result, error
 }
 
 // arm 準備一次查詢的取消機制，回傳查詢用的 ctx、立即中止查詢的 abort，以及查詢結束後呼叫的 stop。
-// MySQL 的 driver 在 ctx 取消時會關掉連線，所以查詢不吃呼叫端的 ctx，改由另一條連線送 KILL QUERY 以保住 session。
-// PostgreSQL 直接靠 ctx 取消。
+// driver 在 ctx 取消時會關掉連線，所以查詢不吃呼叫端的 ctx，改由另一條連線中止查詢（MySQL KILL QUERY、
+// PostgreSQL pg_cancel_backend）以保住 session。
 func (s *session) arm(ctx context.Context) (qctx context.Context, abort, stop func()) {
-	if s.d == sqlparse.Postgres {
-		qctx, cancel := context.WithCancel(ctx)
-		return qctx, cancel, cancel
-	}
 	done := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -58,7 +57,7 @@ func (s *session) arm(ctx context.Context) (qctx context.Context, abort, stop fu
 		select {
 		case <-done:
 		case <-ctx.Done():
-			// 第一個 KILL 可能比語句抵達伺服器還早，所以重送到查詢結束為止
+			// 第一個取消可能比語句抵達伺服器還早，所以重送到查詢結束為止
 			for {
 				s.kill()
 				select {
@@ -75,7 +74,11 @@ func (s *session) arm(ctx context.Context) (qctx context.Context, abort, stop fu
 func (s *session) kill() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	s.db.ExecContext(ctx, fmt.Sprintf("KILL QUERY %d", s.connID))
+	q := "KILL QUERY %d"
+	if s.d == sqlparse.Postgres {
+		q = "SELECT pg_cancel_backend(%d)"
+	}
+	s.db.ExecContext(ctx, fmt.Sprintf(q, s.connID))
 }
 
 func (s *session) run(ctx context.Context, abort func(), q string, limit int) (*Result, error) {
@@ -87,10 +90,66 @@ func (s *session) run(ctx context.Context, abort func(), q string, limit int) (*
 		n, _ := r.RowsAffected()
 		return &Result{RowsAffected: n}, nil
 	}
+	if s.d == sqlparse.Postgres {
+		if limit > 0 && sqlparse.Cursorable(q, s.d) {
+			return s.runCursor(ctx, q, limit)
+		}
+		abort = nil // 不能用取消截斷：讀完剩下的，只留前 limit 筆
+	}
 	rows, err := s.conn.QueryContext(ctx, q)
 	if err != nil {
 		return nil, err
 	}
+	return readRows(rows, limit, abort)
+}
+
+// runCursor 用 cursor 抓 limit+1 筆，讓 PostgreSQL 不必讀完整個結果也不必中斷連線。
+// 不在交易裡時自己包一個唯讀交易；已在交易裡就直接用，不碰使用者的交易邊界。
+func (s *session) runCursor(ctx context.Context, q string, limit int) (res *Result, err error) {
+	own := s.txStatus() == 'I'
+	exec := func(stmt string) error { _, err := s.conn.ExecContext(ctx, stmt); return err }
+	if own {
+		if err := exec("BEGIN READ ONLY"); err != nil {
+			return nil, err
+		}
+		defer func() {
+			if err != nil {
+				rctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				s.conn.ExecContext(rctx, "ROLLBACK")
+			}
+		}()
+	}
+	if err := exec("DECLARE dbee_cur NO SCROLL CURSOR FOR " + q); err != nil {
+		return nil, err
+	}
+	// 同一句 FETCH 對不同語句欄位不同，不能用 pgx 預設的 prepared statement 快取
+	rows, err := s.conn.QueryContext(ctx, fmt.Sprintf("FETCH %d FROM dbee_cur", limit+1), pgx.QueryExecModeDescribeExec)
+	if err != nil {
+		return nil, err
+	}
+	if res, err = readRows(rows, limit, nil); err != nil {
+		return nil, err
+	}
+	if err = exec("CLOSE dbee_cur"); err == nil && own {
+		err = exec("COMMIT")
+	}
+	return res, err
+}
+
+// txStatus 回傳 PostgreSQL 連線的交易狀態：'I' 不在交易、'T' 交易中、'E' 交易已失敗。
+func (s *session) txStatus() (st byte) {
+	st = 'I'
+	s.conn.Raw(func(dc any) error {
+		st = dc.(*stdlib.Conn).Conn().PgConn().TxStatus()
+		return nil
+	})
+	return st
+}
+
+// readRows 讀完 rows 並關閉；超過 limit 筆時標記 Truncated。abort 不為 nil 時改為中止查詢並立刻返回，
+// 為 nil 時把剩下的讀完（不保留）。
+func readRows(rows *sql.Rows, limit int, abort func()) (*Result, error) {
 	defer rows.Close()
 	cols, err := rows.Columns()
 	if err != nil {
@@ -104,10 +163,12 @@ func (s *session) run(ctx context.Context, abort func(), q string, limit int) (*
 	}
 	for rows.Next() {
 		if limit > 0 && len(res.Rows) >= limit {
-			// 第 limit+1 筆存在：不再讀剩下的，中止查詢避免整張大表讀完
 			res.Truncated = true
-			abort()
-			return res, nil
+			if abort != nil {
+				abort()
+				return res, nil
+			}
+			continue
 		}
 		if err := rows.Scan(ptrs...); err != nil {
 			return nil, err
@@ -157,6 +218,9 @@ func (s *session) finish(ctx context.Context, err error) error {
 	}
 	switch rerr := s.recoverConn(); {
 	case rerr == nil:
+		if s.d == sqlparse.Postgres && s.txStatus() == 'E' {
+			return fmt.Errorf("%w；%w", base, ErrTxAborted)
+		}
 		return base
 	case rerr == ErrSessionReset:
 		return fmt.Errorf("%w；%w", base, ErrSessionReset)
