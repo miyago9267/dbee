@@ -157,12 +157,12 @@ func (a App) layout() (layout, bool) {
 	if a.w < 50 || a.h < 14 {
 		return layout{}, false
 	}
-	bh := a.h - 1
+	bh := a.h - 2
 	lw := min(max(a.w/4, 26), 40)
 	ch := min(max(bh/3, 5), bh-5)
 	eh := min(max(bh*2/5, 5), bh-5)
 	rw := a.w - lw
-	return layout{rect{0, 0, lw, ch}, rect{0, ch, lw, bh - ch}, rect{lw, 0, rw, eh}, rect{lw, eh, rw, bh - eh}}, true
+	return layout{rect{0, 1, lw, ch}, rect{0, 1 + ch, lw, bh - ch}, rect{lw, 1, rw, eh}, rect{lw, 1 + eh, rw, bh - eh}}, true
 }
 
 func (a *App) resize() {
