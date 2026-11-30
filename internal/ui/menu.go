@@ -106,9 +106,9 @@ func (a App) rightClick(mo tea.Mouse) (tea.Model, tea.Cmd) {
 			copyItem("複製名稱", name, "連線名稱"))
 	case regTreeRow:
 		a.setFocus(paneTree)
-		a.treeList.cur = r.idx
-		a.treeFix()
 		if t := a.tree[r.idx].table; t != "" {
+			a.treeList.cur = r.idx
+			a.treeFix()
 			a.openMenu(mo, false, a.tableItems(t)...)
 		}
 	case regResGrid:
@@ -172,6 +172,10 @@ func (a App) tableItems(t string) []menuItem {
 		}),
 		item("重新載入 schema", a.sess != nil, func(a App) (App, tea.Cmd) {
 			if a.sess == nil {
+				return a, nil
+			}
+			if a.running {
+				a.setStatus("查詢執行中，先按 Esc 取消", true)
 				return a, nil
 			}
 			a.reload = true

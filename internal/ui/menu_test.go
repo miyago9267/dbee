@@ -393,3 +393,69 @@ func TestMenuSnapshotAndResultReplaced(t *testing.T) {
 		t.Error("cell 超出範圍")
 	}
 }
+
+func TestMenuHoverHighlightsEnabledItems(t *testing.T) {
+	a := treeApp(t)
+	l := mustLayout(a)
+	a = rclick(a, l.edit.x+3, l.edit.y+1) // 貼上、執行選取範圍是暗色
+	for i, want := range []int{3, 3, 1} {
+		x, y := itemPos(t, a, []int{3, 2, 1}[i])
+		m, _ := a.Update(tea.MouseMotionMsg{X: x, Y: y, Button: tea.MouseNone})
+		a = m.(App)
+		if a.menu.cur != want {
+			t.Errorf("hover 第 %d 步：cur=%d，預期 %d（暗色項目不高亮）", i, a.menu.cur, want)
+		}
+	}
+}
+
+func TestMouseEdgeCases(t *testing.T) {
+	a, clk := withClock(treeApp(t))
+	for _, p := range [][2]int{{-1, -1}, {-5, 3}, {3, -5}, {500, 500}, {99, 500}} {
+		for _, b := range []tea.MouseButton{tea.MouseLeft, tea.MouseRight, tea.MouseWheelDown} {
+			clk.add(1000)
+			var msg tea.Msg = tea.MouseClickMsg{X: p[0], Y: p[1], Button: b}
+			if b == tea.MouseWheelDown {
+				msg = tea.MouseWheelMsg{X: p[0], Y: p[1], Button: b}
+			}
+			m, _ := a.Update(msg)
+			m, _ = m.(App).Update(tea.MouseMotionMsg{X: p[0], Y: p[1], Button: tea.MouseNone})
+			_ = m.(App).View()
+		}
+	}
+	// 查詢執行中點連線列、資料庫列顯示先取消；排序仍可
+	a.running = true
+	l := mustLayout(a)
+	clk.add(1000)
+	b, cmd := press(a, l.conns.inner().x+2, l.conns.inner().y+1)
+	if cmd != nil || !strings.Contains(b.status, "Esc") {
+		t.Errorf("執行中點連線列：%q", b.status)
+	}
+	in := l.res.inner()
+	clk.add(1000)
+	if b, _ = press(a, in.x+1, in.y); b.res.sortDir != sortAsc {
+		t.Error("執行中仍可排序")
+	}
+	// 沒有連線：預覽、執行、右鍵資料表都不 panic
+	a.running = false
+	tx, ty := treePos(a, 1)
+	clk.add(1000)
+	if b, cmd = press(a, tx, ty); cmd != nil {
+		t.Error("沒有連線不該預覽")
+	}
+	clk.add(1000)
+	b, _ = press(b, tx, ty)
+	if b.status == "" || b.sess != nil {
+		t.Error("沒有連線")
+	}
+	b = rclick(b, tx, ty)
+	b.menu = menu{}
+	b.res.setText("影響 1 筆", false)
+	b = rclick(b, in.x+1, in.y)
+	if b.menu.open {
+		t.Error("文字結果右鍵不彈選單")
+	}
+	m, _ := b.Update(tea.MouseClickMsg{X: in.x + 1, Y: in.y, Button: tea.MouseLeft})
+	if m.(App).res.sortDir != sortNone {
+		t.Error("文字結果不排序")
+	}
+}

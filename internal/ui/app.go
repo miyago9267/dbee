@@ -725,6 +725,8 @@ func (a App) schemaLoaded(m schemaMsg) (tea.Model, tea.Cmd) {
 	if m.sess != a.sess {
 		return a, nil
 	}
+	reload := a.reload
+	a.reload = false
 	if m.err != nil {
 		a.setStatus("載入 schema 失敗："+db.Sanitize(m.err.Error(), a.conns[a.active]), true)
 		return a, nil
@@ -755,9 +757,8 @@ func (a App) schemaLoaded(m schemaMsg) (tea.Model, tea.Cmd) {
 	if m.used != "" {
 		msg = "已切換到 " + m.used
 	}
-	if a.reload {
-		a.reload, msg = false, "已重新載入 schema："+m.sc.Current
-		first = true
+	if reload {
+		msg, first = "已重新載入 schema："+m.sc.Current, true
 	}
 	if first || m.used != "" {
 		a.setStatus(msg, false)
