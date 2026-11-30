@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
+	"math/big"
+	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -24,6 +27,110 @@ type resultView struct {
 	top     int
 	leftCol int
 	w, h    int
+
+	order   []int // 顯示列 -> 原列索引；nil 表示原順序。cr、top 都以顯示列計
+	sortCol int
+	sortDir sortDir
+}
+
+type sortDir int
+
+const (
+	sortNone sortDir = iota
+	sortAsc
+	sortDesc
+)
+
+// row 與 val 依畫面順序讀值，超出範圍時回傳 nil／false 而不 panic。
+func (v *resultView) row(i int) []db.Value {
+	if i < 0 || i >= len(v.rows) {
+		return nil
+	}
+	if v.order != nil {
+		i = v.order[i]
+	}
+	return v.rows[i]
+}
+
+func (v *resultView) val(i, c int) (db.Value, bool) {
+	r := v.row(i)
+	if c < 0 || c >= len(r) {
+		return nil, false
+	}
+	return r[c], true
+}
+
+var numRe = regexp.MustCompile(`^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$`)
+
+func parseNum(s string) (*big.Rat, bool) {
+	s = strings.TrimSpace(s)
+	if !numRe.MatchString(s) {
+		return nil, false
+	}
+	return new(big.Rat).SetString(s)
+}
+
+// sortBy 循環排序該欄：升冪 -> 降冪 -> 原順序；換欄從升冪開始。整欄（排除 NULL）都是數字才以數值比較。
+// NULL 永遠排最後，穩定排序，不改動 rows；游標跟著原本那一列。
+func (v *resultView) sortBy(col int) {
+	if !v.isTable() || col < 0 || col >= len(v.cols) {
+		return
+	}
+	dir := sortAsc
+	if v.sortDir != sortNone && v.sortCol == col {
+		dir = (v.sortDir + 1) % 3
+	}
+	orig := v.cr
+	if v.order != nil && v.cr < len(v.order) {
+		orig = v.order[v.cr]
+	}
+	v.sortCol, v.sortDir, v.order = col, dir, nil
+	if dir != sortNone {
+		v.order = v.sorted(col, dir == sortDesc)
+	}
+	v.cr = orig
+	for i, o := range v.order {
+		if o == orig {
+			v.cr = i
+		}
+	}
+	v.reveal()
+}
+
+func (v *resultView) sorted(col int, desc bool) []int {
+	nums, numeric := make([]*big.Rat, len(v.rows)), true
+	for i, r := range v.rows {
+		if col < len(r) && r[col] != nil {
+			if nums[i], numeric = parseNum(*r[col]); !numeric {
+				break
+			}
+		}
+	}
+	ord := make([]int, len(v.rows))
+	for i := range ord {
+		ord[i] = i
+	}
+	cell := func(i int) db.Value {
+		if col < len(v.rows[i]) {
+			return v.rows[i][col]
+		}
+		return nil
+	}
+	sort.SliceStable(ord, func(x, y int) bool {
+		a, b := cell(ord[x]), cell(ord[y])
+		if a == nil || b == nil {
+			return a != nil
+		}
+		c := strings.Compare(*a, *b)
+		if numeric {
+			c = nums[ord[x]].Cmp(nums[ord[y]])
+		}
+		if desc {
+			return c > 0
+		}
+		return c < 0
+	})
+	return ord
 }
 
 func (v *resultView) setTable(r *db.Result) {
@@ -142,10 +249,10 @@ func (v *resultView) key(s string) bool {
 }
 
 func (v *resultView) cell() (string, bool) {
-	if !v.isTable() || len(v.rows) == 0 || len(v.cols) == 0 {
+	c, ok := v.val(v.cr, v.cc)
+	if !v.isTable() || !ok {
 		return "", false
 	}
-	c := v.rows[v.cr][v.cc]
 	if c == nil {
 		return "NULL", true
 	}
@@ -173,10 +280,18 @@ func (v *resultView) lines() []string {
 	used := 0
 	for c := v.leftCol; c < len(v.cols) && used < v.w; c++ {
 		wd := min(v.widths[c], v.w-used)
-		head = append(head, bold.Render(fit(ansi.Truncate(v.cols[c], wd, "…"), wd)))
+		name := ansi.Truncate(v.cols[c], wd, "…")
+		if v.sortDir != sortNone && v.sortCol == c {
+			mark := map[sortDir]string{sortAsc: "^", sortDesc: "v"}[v.sortDir]
+			name = mark
+			if wd >= 2 {
+				name = ansi.Truncate(v.cols[c], wd-2, "…") + " " + mark
+			}
+		}
+		head = append(head, bold.Render(fit(name, wd)))
 		for i := range rows {
 			r := v.top + i
-			cv := v.rows[r][c]
+			cv, _ := v.val(r, c)
 			s := fit(ansi.Truncate(oneLine(cv), wd, "…"), wd)
 			switch {
 			case r == v.cr && c == v.cc:
@@ -199,7 +314,8 @@ func (v *resultView) csv() string {
 	var b bytes.Buffer
 	w := csv.NewWriter(&b)
 	w.Write(v.cols)
-	for _, r := range v.rows {
+	for i := range v.rows {
+		r := v.row(i)
 		rec := make([]string, len(r))
 		for i, c := range r {
 			if c != nil {
@@ -216,7 +332,8 @@ func (v *resultView) csv() string {
 func (v *resultView) json() string {
 	var b strings.Builder
 	b.WriteString("[")
-	for i, r := range v.rows {
+	for i := range v.rows {
+		r := v.row(i)
 		if i > 0 {
 			b.WriteString(",")
 		}
@@ -225,7 +342,7 @@ func (v *resultView) json() string {
 			if j > 0 {
 				b.WriteString(", ")
 			}
-			k, _ := json.Marshal(v.cols[j])
+			k, _ := json.Marshal(v.cols[min(j, len(v.cols)-1)])
 			var val []byte = []byte("null")
 			if c != nil {
 				val, _ = json.Marshal(*c)
