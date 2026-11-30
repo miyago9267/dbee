@@ -464,6 +464,16 @@ func TestInsertHistoryPlacement(t *testing.T) {
 	}
 }
 
+func TestInsertHistoryWithoutConnection(t *testing.T) {
+	a := newApp(t)
+	a.ed.SetValue("SELECT 1")
+	a.ed.SetCursorOffset(3)
+	a.insertHistory("SELECT 9")
+	if want := "SELECT 1;\n\nSELECT 9"; a.ed.Value() != want {
+		t.Errorf("got %q, want %q", a.ed.Value(), want)
+	}
+}
+
 func TestPaneTitlesMatchAltKeys(t *testing.T) {
 	a := connect(t, newApp(t), 0)
 	v := a.View().Content

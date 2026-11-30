@@ -581,3 +581,25 @@ func TestIntegrationPostgresCancelKeepsSession(t *testing.T) {
 		t.Errorf("application_name after rollback = %q", got)
 	}
 }
+
+func TestIntegrationPostgresSelectWithSideEffects(t *testing.T) {
+	c := startPostgres(t)
+	s, err := Open(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	seq, tbl := uniq("seq", t), uniq("t_lock", t)
+	must(t, s, "CREATE SEQUENCE "+seq)
+	must(t, s, "CREATE TABLE "+tbl+" (id INT PRIMARY KEY)")
+	must(t, s, "INSERT INTO "+tbl+" VALUES (1)")
+	if got := cell(t, must(t, s, "SELECT nextval('"+seq+"')"), 0, 0); got != "1" {
+		t.Errorf("nextval = %s, want 1", got)
+	}
+	if r := must(t, s, "SELECT id FROM "+tbl+" WHERE id=1 FOR UPDATE"); len(r.Rows) != 1 {
+		t.Errorf("FOR UPDATE rows = %d, want 1", len(r.Rows))
+	}
+	if st := s.(*session).txStatus(); st != 'I' {
+		t.Errorf("txStatus = %c, want I", st)
+	}
+}

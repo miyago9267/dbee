@@ -34,7 +34,8 @@ created: 2026-11-30
 - 完成：ui（版面、左欄、結果區、執行與取消、正式庫確認、歷史、buffer、匯入、補全）、cmd/dbee、cmd/dbee-testdb、ui 測試、tmux 實測、make install
 - 驗收修正（第 1 輪）：截斷造成 session 重置時批次中止；零欄位結果不再 panic；PG URL 解析失敗只顯示固定訊息；補全開著時失焦會關閉補全，Esc 可取消查詢
 - 日常使用修正：Ctrl+R 在兩句之間挑行距近的一句；PostgreSQL 改用 cursor 抓取並以 pg_cancel_backend 取消，截斷與取消都不再重置 session（交易內取消後提示 ROLLBACK）；Ctrl+P 歷史插在游標語句之後；窗格標題改為 1/1/2/3；Ctrl+/ 照 VSCode；權限 warning 縮短
-- 待做：第 2 輪驗收；Miyago 以 shop-testing 做第一次正式啟動與實測
+- 驗收修正（第 2 輪）：未連線按 Ctrl+P 插入歷史不再 panic（無連線時以 MySQL 方言切語句）；PostgreSQL cursor 外包的交易改為一般 BEGIN，不再唯讀，nextval、setval、SELECT FOR UPDATE 恢復可用
+- 待做：第 3 輪驗收；Miyago 以 shop-testing 做第一次正式啟動與實測
 
 ---
 

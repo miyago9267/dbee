@@ -382,8 +382,11 @@ func (a *App) insertHistory(q string) {
 		a.ed.SetValue(q)
 		return
 	}
-	end := len(text)
-	if sp, ok := sqlparse.StatementAt(text, a.ed.CursorOffset(), a.sess.Dialect()); ok {
+	end, d := len(text), sqlparse.MySQL
+	if a.sess != nil {
+		d = a.sess.Dialect()
+	}
+	if sp, ok := sqlparse.StatementAt(text, a.ed.CursorOffset(), d); ok {
 		end = sp.End
 		if text[end-1] != ';' {
 			// 沒有分號的語句會和後面插入的語句併成一句

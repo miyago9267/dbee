@@ -104,12 +104,12 @@ func (s *session) run(ctx context.Context, abort func(), q string, limit int) (*
 }
 
 // runCursor 用 cursor 抓 limit+1 筆，讓 PostgreSQL 不必讀完整個結果也不必中斷連線。
-// 不在交易裡時自己包一個唯讀交易；已在交易裡就直接用，不碰使用者的交易邊界。
+// 不在交易裡時自己包一個交易（不設唯讀，nextval、FOR UPDATE 才能照常執行）；已在交易裡就直接用，不碰使用者的交易邊界。
 func (s *session) runCursor(ctx context.Context, q string, limit int) (res *Result, err error) {
 	own := s.txStatus() == 'I'
 	exec := func(stmt string) error { _, err := s.conn.ExecContext(ctx, stmt); return err }
 	if own {
-		if err := exec("BEGIN READ ONLY"); err != nil {
+		if err := exec("BEGIN"); err != nil {
 			return nil, err
 		}
 		defer func() {
