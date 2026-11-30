@@ -63,6 +63,21 @@ type App struct {
 	now    func() time.Time // 測試注入；nil 用 time.Now
 	clicks clickState
 	guard  guard
+	drag   dragState
+	hover  hoverKey
+}
+
+type dragState int
+
+const (
+	dragIdle dragState = iota
+	dragEditor
+)
+
+// hoverKey 是滑鼠游標停留的元件（無按鍵 motion 才更新）。
+type hoverKey struct {
+	kind regionKind
+	idx  int
 }
 
 type connectedMsg struct {
@@ -201,9 +216,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if c, ok := m.(tea.MouseClickMsg); ok && c.Button == tea.MouseLeft {
 			return a.press(c)
 		}
-		if a.ov.kind == ovNone {
-			return a.mouse(m.(tea.MouseMsg))
-		}
+		return a.mouse(m.(tea.MouseMsg))
 	case connectedMsg:
 		return a.connected(m)
 	case schemaMsg:
@@ -424,7 +437,30 @@ func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return a, nil
 	}
+	if a.ov.kind != ovNone {
+		a.drag = dragIdle
+		return a, nil
+	}
 	mo := m.Mouse()
+	_, isMotion := m.(tea.MouseMotionMsg)
+	_, isRelease := m.(tea.MouseReleaseMsg)
+	if isMotion && mo.Button == tea.MouseNone {
+		h := hoverKey{}
+		if r, ok := a.hit(mo.X, mo.Y); ok {
+			h = hoverKey{r.kind, r.idx}
+		}
+		a.hover = h
+		return a, nil
+	}
+	if isMotion || isRelease {
+		if a.drag != dragEditor {
+			return a, nil
+		}
+		if isRelease {
+			a.drag = dragIdle
+		}
+		return a.toEditor(m, l)
+	}
 	panes := []struct {
 		p pane
 		r rect
@@ -432,12 +468,7 @@ func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 	_, isClick := m.(tea.MouseClickMsg)
 	_, isWheel := m.(tea.MouseWheelMsg)
 	for _, p := range panes {
-		inside := p.r.has(mo.X, mo.Y)
-		if p.p == paneEditor && !isWheel && !isClick {
-			// 拖曳選取：移出編輯區也要持續轉送。
-			inside = true
-		}
-		if !inside {
+		if !p.r.has(mo.X, mo.Y) {
 			continue
 		}
 		x, y := mo.X-p.r.x-1, mo.Y-p.r.y-1
@@ -446,21 +477,7 @@ func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		switch p.p {
 		case paneEditor:
-			mo.X, mo.Y = x, y
-			var fwd tea.Msg
-			switch m.(type) {
-			case tea.MouseClickMsg:
-				fwd = tea.MouseClickMsg(mo)
-			case tea.MouseWheelMsg:
-				fwd = tea.MouseWheelMsg(mo)
-			case tea.MouseMotionMsg:
-				fwd = tea.MouseMotionMsg(mo)
-			default:
-				fwd = tea.MouseReleaseMsg(mo)
-			}
-			var cmd tea.Cmd
-			a.ed, cmd = a.ed.Update(fwd)
-			return a, cmd
+			return a.toEditor(m, l)
 		case paneResult:
 			if isClick && mo.Button == tea.MouseLeft {
 				a.res.click(x, y)
@@ -481,11 +498,34 @@ func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 	return a, nil
 }
 
-func wheelDelta(m tea.Mouse) int {
-	if m.Button == tea.MouseWheelUp {
-		return -3
+// toEditor 把滑鼠訊息換成編輯區內的相對座標後轉送給編輯器（座標可以在編輯區外）。
+func (a App) toEditor(m tea.MouseMsg, l layout) (tea.Model, tea.Cmd) {
+	mo := m.Mouse()
+	mo.X, mo.Y = mo.X-l.edit.x-1, mo.Y-l.edit.y-1
+	var fwd tea.Msg
+	switch m.(type) {
+	case tea.MouseClickMsg:
+		fwd = tea.MouseClickMsg(mo)
+	case tea.MouseWheelMsg:
+		fwd = tea.MouseWheelMsg(mo)
+	case tea.MouseMotionMsg:
+		fwd = tea.MouseMotionMsg(mo)
+	default:
+		fwd = tea.MouseReleaseMsg(mo)
 	}
-	return 3
+	var cmd tea.Cmd
+	a.ed, cmd = a.ed.Update(fwd)
+	return a, cmd
+}
+
+func wheelDelta(m tea.Mouse) int {
+	switch m.Button {
+	case tea.MouseWheelUp:
+		return -3
+	case tea.MouseWheelDown:
+		return 3
+	}
+	return 0
 }
 
 func (a App) connect() (tea.Model, tea.Cmd) {

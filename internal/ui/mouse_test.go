@@ -310,3 +310,126 @@ func TestGuardAfterSchemaRebuildSwallowsRowUnderPointer(t *testing.T) {
 		t.Errorf("tree 重建後同格第二下應被吞：cmd=%v cur=%d->%d", cmd != nil, cur, a.treeList.cur)
 	}
 }
+
+func TestMouseModeAlwaysAllMotion(t *testing.T) {
+	a := sized(t, newApp(t), 100, 30)
+	if a.View().MouseMode != tea.MouseModeAllMotion {
+		t.Errorf("MouseMode=%v", a.View().MouseMode)
+	}
+	a = connect(t, a, 0)
+	for _, k := range []string{"ctrl+p", "esc", "tab", "alt+3", "enter"} {
+		a = send(t, a, key(k))
+		if a.View().MouseMode != tea.MouseModeAllMotion {
+			t.Errorf("按 %s 後 MouseMode 被改變", k)
+		}
+	}
+}
+
+func TestEditorDragContinuesOutsideAndEndsIdle(t *testing.T) {
+	a := tableApp(t, 100, 30)
+	a.ed.SetValue("hello world")
+	l := mustLayout(a)
+	px, py := l.edit.x+3, l.edit.y+1
+	a, _ = press(a, px, py)
+	if a.drag != dragEditor {
+		t.Fatal("在編輯區按下應進入 dragEditor")
+	}
+	start := a.ed.CursorOffset()
+	for _, m := range []tea.Msg{
+		tea.MouseMotionMsg{X: l.edit.x + 8, Y: py, Button: tea.MouseLeft},
+		tea.MouseMotionMsg{X: 99, Y: 29, Button: tea.MouseLeft}, // 移出編輯區
+	} {
+		a = send(t, a, m)
+	}
+	a = send(t, a, tea.MouseReleaseMsg{X: 99, Y: 29, Button: tea.MouseLeft})
+	s, e, ok := a.ed.SelectedSpan()
+	if !ok || s != start || e != len("hello world") || a.drag != dragIdle {
+		t.Errorf("拖曳選取 (%d,%d,%v) start=%d drag=%v", s, e, ok, start, a.drag)
+	}
+}
+
+func TestMotionWithoutEditorDragIsIgnored(t *testing.T) {
+	a := tableApp(t, 100, 30)
+	a.ed.SetValue("hello world")
+	l := mustLayout(a)
+	a, _ = press(a, l.conns.x+3, l.conns.y+1)
+	a = send(t, a, tea.MouseMotionMsg{X: l.edit.x + 8, Y: l.edit.y + 1, Button: tea.MouseLeft})
+	if _, _, ok := a.ed.SelectedSpan(); ok || a.drag != dragIdle {
+		t.Error("在別處按下的拖曳不該選到編輯區")
+	}
+}
+
+func TestPressWhileDraggingResets(t *testing.T) {
+	a := tableApp(t, 100, 30)
+	l := mustLayout(a)
+	a, _ = press(a, l.edit.x+3, l.edit.y+1)
+	a, _ = press(a, l.conns.x+3, l.conns.y+1)
+	if a.drag != dragIdle {
+		t.Error("拖曳中又收到 press 應重置後重新判斷")
+	}
+}
+
+func TestWheelLeftRightIsNotVertical(t *testing.T) {
+	a := tableApp(t, 100, 30)
+	a.tree = nil
+	for i := 0; i < 100; i++ {
+		a.tree = append(a.tree, treeItem{db: "x", table: fmt.Sprint("t", i)})
+	}
+	l := mustLayout(a)
+	x, y := l.tree.x+3, l.tree.y+2
+	for _, b := range []tea.MouseButton{tea.MouseWheelLeft, tea.MouseWheelRight} {
+		a = send(t, a, tea.MouseWheelMsg{X: x, Y: y, Button: b})
+	}
+	if a.treeList.top != 0 {
+		t.Errorf("Wheel Left/Right 不該垂直捲動：top=%d", a.treeList.top)
+	}
+	a = send(t, a, tea.MouseWheelMsg{X: x, Y: y, Button: tea.MouseWheelDown})
+	if a.treeList.top != 3 {
+		t.Errorf("Wheel Down top=%d", a.treeList.top)
+	}
+}
+
+func TestHoverTracksButtonlessMotion(t *testing.T) {
+	a := tableApp(t, 100, 30)
+	a = send(t, a, tea.MouseMotionMsg{X: 2, Y: 0, Button: tea.MouseNone})
+	if a.hover != (hoverKey{regToolbar, int(tbRun)}) {
+		t.Errorf("hover=%+v", a.hover)
+	}
+	focus := a.focus
+	a = send(t, a, tea.MouseMotionMsg{X: 70, Y: 0, Button: tea.MouseNone})
+	if a.hover != (hoverKey{}) || a.focus != focus {
+		t.Errorf("移開後應清除 hover：%+v", a.hover)
+	}
+}
+
+func TestMouseEventsWithOverlayAreIgnoredSafely(t *testing.T) {
+	a := tableApp(t, 100, 30)
+	a.ov = overlay{kind: ovCell, text: "x"}
+	for _, m := range []tea.Msg{
+		tea.MouseWheelMsg{X: 50, Y: 10, Button: tea.MouseWheelDown},
+		tea.MouseMotionMsg{X: 50, Y: 10, Button: tea.MouseLeft},
+		tea.MouseReleaseMsg{X: 50, Y: 10, Button: tea.MouseLeft},
+		tea.MouseClickMsg{X: -3, Y: 99, Button: tea.MouseRight},
+	} {
+		a = send(t, a, m)
+	}
+	if a.ov.kind != ovCell {
+		t.Error("overlay 不該被 stub 路由改變")
+	}
+}
+
+// 連續 1000 個 motion 的 Update 加 View 耗時（T4 量測，go test -v 看 log）。
+func TestMotionThroughput(t *testing.T) {
+	a := tableApp(t, 160, 45)
+	var m tea.Model = a
+	start := time.Now()
+	for k := 0; k < 1000; k++ {
+		m, _ = m.Update(tea.MouseMotionMsg{X: k % 160, Y: k % 45, Button: tea.MouseNone})
+		_ = m.View()
+	}
+	d := time.Since(start)
+	t.Logf("1000 個 motion 的 Update+View：%v（每個 %v）", d, d/1000)
+	if d > 2*time.Second {
+		t.Errorf("太慢：%v", d)
+	}
+}

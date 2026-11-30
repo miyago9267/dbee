@@ -59,6 +59,12 @@ created: 2026-11-30
 
 - 新增 R56（連點穿透 guard）、R57（選單快照與範圍檢查），改寫 ADR-2、R52、R53、ADR-4；TESTS 新增六個穿透案例與 R57 案例；TASKS 新增 T14；SPEC status 改 approved（Miyago 2026-11-30 以選單同意，R5 採不重連）。
 
+## T4 量測（2026-11-30）
+
+- `TestMotionThroughput`（`internal/ui/mouse_test.go`）：160x45、連續 1000 個無按鍵 motion，每個都 `Update` 加 `View`，總耗時約 314ms（每個約 0.31ms），遠低於可感門檻（單格 16ms）。實際在 tmux 的終端機繪圖不含在內。
+- T4 的 `App.drag` 目前只有 idle 與 editor 兩個狀態；resizeV／resizeH 在 T5 加入（沒有分隔線處理就沒有用到的狀態）。
+- 工具列「執行」「歷史」的點擊與連線列、資料庫列的單擊／切庫，為了驗 R53、R56 已在 T3 做最小派發；`ui_test.go` 原本沒有 App 層滑鼠測試，所以 T1 沒有座標需要調整。
+
 ## Completed Phases
 
 <!-- Phase 完成後用 spec-archive.sh phase <slug> 將 phase block 搬到 archive/ -->

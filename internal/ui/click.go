@@ -79,7 +79,7 @@ func (a App) press(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if c := a.clicks; ok && key.kind != regNone && c.key == key && c.btn == mo.Button && now.Sub(c.at) <= multiClickGap && c.n < 3 {
 		n = c.n + 1
 	}
-	a.clicks = clickState{key, mo.Button, now, n}
+	a.clicks, a.drag = clickState{key, mo.Button, now, n}, dragIdle
 	before := a.ov.kind
 	var cmd tea.Cmd
 	changed := false
@@ -123,6 +123,9 @@ func (a App) dispatchPress(r region, m tea.MouseMsg) (App, tea.Cmd, bool) {
 		a.treeList.cur = r.idx
 		model, cmd = a.openTreeItem()
 	case regEditor, regResGrid, regPane:
+		if r.kind == regEditor {
+			a.drag = dragEditor
+		}
 		model, cmd = a.mouse(m)
 	default:
 		return a, nil, false

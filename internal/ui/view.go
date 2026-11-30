@@ -34,7 +34,7 @@ func (a App) View() tea.View {
 	}
 	v := tea.NewView(s)
 	v.AltScreen = true
-	v.MouseMode = tea.MouseModeCellMotion
+	v.MouseMode = tea.MouseModeAllMotion
 	return v
 }
 

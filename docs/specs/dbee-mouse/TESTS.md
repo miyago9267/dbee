@@ -151,7 +151,7 @@ S=dbee; tmux new-session -d -s $S -x 100 -y 30 \
 
 | R | 條件 | 方式 | 驗證做法 | 狀態 |
 |---|---|---|---|---|
-| R43 | 保留點擊定位與拖曳選取，含移出編輯區後持續 | (a)+(b) | (a) press (3,1) -> motion 到編輯區外（X 超出、Y 超出）-> release：選取範圍正確且 `drag` 回 idle；(b) `drag` 選一段文字，capture 反白，Ctrl+C 後貼上驗證 | [ ] |
+| R43 | 保留點擊定位與拖曳選取，含移出編輯區後持續 | (a)+(b) | (a) press (3,1) -> motion 到編輯區外（X 超出、Y 超出）-> release：選取範圍正確且 `drag` 回 idle；(b) `drag` 選一段文字，capture 反白，Ctrl+C 後貼上驗證 | [ ] (a) 完成（T4），(b) tmux 待 T13 |
 | R55 | 小視窗確認視窗的按鈕命中 | (a)+(b) | (a) `WindowSizeMsg{50,14}`，待確認語句 **1 句**與 **5 句**各一次：`View()` 含 `[ 是 (y) ]` 與 `[ 否 ]`；`hit()` 在兩個按鈕中心座標分別回傳 `regConfirmYes`、`regConfirmNo`，且該座標在 `View()` 同一格的文字屬於對應按鈕；高度更小的合法尺寸（50x14 是下限）內框 >=4 行時也成立；(b) `-x 50 -y 14` 實際觸發兩種情況，capture 看到兩個按鈕，click 否取消 | [ ] |
 | R44 | 雙擊選字、三擊選行 | (a)+(b) | (a) `SELECT user_id FROM t`：在 `user_id` 上雙擊選 `user_id`（`_` 算字內）；在空白上雙擊選該段空白；中文字依 `wordClass`；三擊選整行（不含換行）；超過 400ms 或位置差一格不算；(b) `dclick`／`tclick` 後 `Ctrl+C`，再貼上或看反白 | [ ] |
 
