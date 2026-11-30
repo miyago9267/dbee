@@ -155,6 +155,8 @@ func (s *session) wrap(err error) error {
 	return errors.New(Sanitize(err.Error(), s.c))
 }
 
+var errNoConn = errors.New("連線已中斷，請重新連線")
+
 const badPostgresURL = "PostgreSQL 連線 URL 無法解析（密碼含 @ 等特殊字元時請以 % 編碼）"
 
 // Sanitize 把 msg 中的完整 url、密碼原文與 URL 編碼後的密碼換成 ***。

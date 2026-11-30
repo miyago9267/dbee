@@ -179,7 +179,7 @@ func (a App) tableItems(t string) []menuItem {
 				return a, nil
 			}
 			a.reload = true
-			a.setStatus("重新載入 schema…", false)
+			a.setStatus("重新載入 schema", false)
 			return a, loadSchema(a.sess, "")
 		}),
 	}

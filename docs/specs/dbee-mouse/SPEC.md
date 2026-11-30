@@ -57,7 +57,7 @@ v0.1 的滑鼠只做到「點窗格聚焦、滾輪捲動、編輯區點擊定位
 - **R14**: When 單擊表頭（每一次 press 都算一次單擊，連點也一格一格前進）, the system shall 對目前已抓到的列循環排序：升冪 -> 降冪 -> 原順序；換點別欄時從升冪開始。
 - **R15**: While 某欄的值（排除 NULL）全部符合數字格式, the system shall 以數值大小比較該欄；否則以字串（byte 序）比較。
 - **R16**: The system shall 讓 NULL 在升冪與降冪都排最後，且相同鍵值保持原順序（穩定排序）。
-- **R17**: While 某欄有排序, the system shall 在表頭名稱後以 ASCII `^`（升冪）或 `v`（降冪）標示，且欄寬不夠時截短欄名、不截掉標示。
+- **R17**: While 某欄有排序, the system shall 在表頭名稱後以 ASCII `^`（升冪）或 `v`（降冪）標示，且排序欄放不下「名稱 ^」時，該欄寬度加 2 欄，讓完整欄名與標示都看得到；其他欄寬不變，取消排序即恢復原寬。
 - **R18**: While 結果有排序, the system shall 讓儲存格選取、複製全部（CSV／JSON）、複製整列都依畫面上的順序。
 - **R19**: When 滾輪在結果區, the system shall 垂直捲動；When Shift+滾輪或 `MouseWheelLeft/Right`, the system shall 水平捲動（每個刻度一欄）。
 - **R20**: When 以滾輪捲動結果區, the system shall 不移動選取的儲存格，也不因此被拉回游標位置；When 之後用鍵盤移動游標, the system shall 捲回讓游標可見。
@@ -266,7 +266,7 @@ tea.Mouse*Msg
 - 決策：`resultView` 增加 `order []int`（顯示列 -> 原列索引）、`sortCol`、`sortDir`（none / asc / desc）。所有讀取（`cell()`、`lines()`、`csv()`、`json()`、`click()`）都經 `order`。穩定排序（`sort.SliceStable`），降冪用反向比較器而不是反轉切片，確保等值列仍維持原順序；NULL 永遠排最後。
 - 數字判定：整欄逐值檢查，所有非 NULL 值都符合 `^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$`（先 `TrimSpace`）才算數字欄；用 `big.Rat` 比較以免 bigint 超過 float64 精度。只要有一個值不符（含空字串）整欄就當字串。逐欄決策而不是逐值，避免混合型別造成不具傳遞性的順序。
 - 排序後游標跟著同一筆資料（以原列索引重新定位），並 `reveal()` 讓它可見。
-- 表頭標示：`名稱 ^` 或 `名稱 v`，佔右側 2 欄；`widths[c]` 不變，欄寬不足時先截欄名（加 `…`），標示一定留著。
+- 表頭標示：`名稱 ^` 或 `名稱 v`，佔右側 2 欄；`widths[c]` 不變，由 `colW(c)` 回傳顯示寬：排序欄在 `名稱寬+2 > widths[c]` 時加 2，其餘欄原寬（命中、捲動、繪製都用 `colW`）。只有欄名本身被 `maxColWidth` 截斷時才會出現 `…`，標示一定留著。（驗收修正 第 2 輪，主 session 定案：原本欄寬不變會把窄欄截成 `st… ^`）
 - 水平捲動：`fix()` 拆成 `clamp()`（只限制 `leftCol` 範圍，resize 與滾輪用）與 `reveal()`（讓游標可見，鍵盤移動與點擊用），滾輪水平捲動只改 `leftCol`。滾輪單位：垂直 3 列，水平 1 欄。
 - 複製全部（CSV／JSON）依畫面順序：這讓鍵盤 `C`、`J` 在排序後的輸出順序也隨之改變，只影響已排序的結果；未排序時完全不變。
 

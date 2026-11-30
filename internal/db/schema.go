@@ -12,6 +12,9 @@ import (
 func (s *session) Schema(ctx context.Context) (*Schema, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.conn == nil {
+		return nil, errNoConn
+	}
 	sc := &Schema{Tables: map[string][]string{}}
 	var err error
 	if s.d == sqlparse.MySQL {
@@ -94,6 +97,9 @@ func (s *session) scan(ctx context.Context, q string, each func(*sql.Rows) error
 func (s *session) UseDatabase(ctx context.Context, name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.conn == nil {
+		return errNoConn
+	}
 	if s.d == sqlparse.MySQL {
 		if _, err := s.conn.ExecContext(ctx, "USE "+quoteIdent(name)); err != nil {
 			return s.finish(ctx, err)

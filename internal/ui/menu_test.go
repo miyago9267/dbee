@@ -299,8 +299,12 @@ func TestMenuTableActions(t *testing.T) {
 	if !strings.Contains(b.ed.Value(), "SELECT `id`, `total` FROM `orders` LIMIT 100") || b.focus != paneEditor {
 		t.Errorf("範本：%q", b.ed.Value())
 	}
-	if _, cmd = clickItem(t, a, clk, 3); cmd == nil {
+	b, cmd = clickItem(t, a, clk, 3)
+	if cmd == nil {
 		t.Error("重新載入 schema 要送出 loadSchema")
+	}
+	if strings.Contains(b.status, "…") {
+		t.Errorf("狀態列不該帶 …：%q", b.status)
 	}
 }
 

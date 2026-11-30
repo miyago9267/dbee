@@ -84,9 +84,9 @@ S=dbee; tmux new-session -d -s $S -x 100 -y 30 \
 | R | 條件（When/While/If -> Shall，詳見 SPEC） | 方式 | 驗證做法 | 狀態 |
 |---|---|---|---|---|
 | R1 | 滑鼠一律啟用，沒有切換鍵 | (a) | `View().MouseMode == tea.MouseModeAllMotion`；對全部既有按鍵送一輪，確認沒有任何一個改變 MouseMode | [x] (a) 完成（T4） |
-| R2 | 既有鍵盤操作不變 | (a) | v0.1 的 `ui_test.go`、`editor` 測試除 T1 的 y 座標調整外**不修改**即通過；加一個測試逐一送 Esc、Ctrl+P、Alt+1/2/3、Tab、Enter 在各窗格的路徑，與 v0.1 預期相同 | [ ] 部分： (a) 完成：v0.1 既有鍵盤測試未修改即通過；另外沒有寫逐鍵對照測試 |
+| R2 | 既有鍵盤操作不變 | (a) | v0.1 的 `ui_test.go`、`editor` 測試除 T1 的 y 座標調整外**不修改**即通過；加一個測試逐一送 Esc、Ctrl+P、Alt+1/2/3、Tab、Enter 在各窗格的路徑，與 v0.1 預期相同 | [x] (a) 既有鍵盤測試未修改即通過；另外 驗收者用 tmux 驗到（2026-11-30）：同一串 README 快捷鍵在 v0.1 binary 與新版逐畫面 diff，只差 `+` 展開標記與確認視窗按鈕列（SPEC 指定）。逐鍵對照單元測試仍未寫 |
 | R3 | 視窗小於 50x14 顯示警語並忽略滑鼠 | (a) | 送 `WindowSizeMsg{49,14}` 與 `{50,13}`，View 含「視窗太小」，送各種滑鼠事件 model 不變 | [x] (a) 完成 |
-| R4 | Shift 拖曳不被攔截；README 說明 | (b)+文件檢查 | tmux 內 `shift` 拖曳是終端機行為，無法用 SGR 模擬；驗證 = `grep "Shift" README.md` 含「按住 Shift 拖曳」說明，並在真實終端機（macOS Terminal／iTerm2）手動試一次，記在 PROGRESS | [ ] README 已含「按住 Shift 拖曳」；真實終端機（macOS Terminal／iTerm2）手動試 Shift 拖曳未做（tmux 無法模擬，本機是 Linux 工作站） |
+| R4 | Shift 拖曳不被攔截；README 說明 | (b)+文件檢查 | tmux 內 `shift` 拖曳是終端機行為，無法用 SGR 模擬；驗證 = `grep "Shift" README.md` 含「按住 Shift 拖曳」說明，並在真實終端機（macOS Terminal／iTerm2）手動試一次，記在 PROGRESS | [ ] README 已含「按住 Shift 拖曳」；真實終端機（macOS Terminal／iTerm2）手動試 Shift 拖曳未做：tmux 無法模擬，驗收者在 Linux 工作站，需 Miyago 在 Mac 上試 |
 
 ### 左欄
 
@@ -105,12 +105,12 @@ S=dbee; tmux new-session -d -s $S -x 100 -y 30 \
 
 | R | 條件 | 方式 | 驗證做法 | 狀態 |
 |---|---|---|---|---|
-| R12 | 單擊儲存格 -> 聚焦並選中 | (a)+(b) | (a) 點 (row,col)：`res.cr/cc` 符合、`focus==paneResult`；(b) click 後反白格位置正確（`capture-pane -e` 找 `\e[7m`） | [ ] 部分： (a) 完成，(b) 未用 capture -e 驗反白格 |
+| R12 | 單擊儲存格 -> 聚焦並選中 | (a)+(b) | (a) 點 (row,col)：`res.cr/cc` 符合、`focus==paneResult`；(b) click 後反白格位置正確（`capture-pane -e` 找 `\e[7m`） | [x] (a) 完成；驗收者用 tmux 驗到（2026-11-30）：`capture -e` 的 `\e[7m` 落在點擊的那一格 |
 | R13 | 雙擊儲存格 -> 開內容視窗 | (a)+(b) | (a) 雙擊後 `ov.kind==ovCell`、`ov.text` 為該格內容（JSON 格為排版後）；(b) `dclick` 後出現「儲存格內容」標題 | [x] (a)+(b) 完成（T13 tmux 2026-11-30） |
-| R14 | 點表頭循環排序，連點也前進 | (a)+(b) | (a) 注入 `now`，間隔 **100ms** 連點同一表頭三下：asc -> desc -> none（`order` 為 identity），每一下都生效（不因 n>=2 被丟掉）；第 4 下回到 asc；間隔 >400ms 連點同樣 asc -> desc -> none；換欄從 asc 開始；(b) 單一 `sgr` 內連送三次 click 表頭（`click` 函式連呼三次，不 sleep），capture 的資料列順序為原順序（三下一輪）；分開三次 click 依序為升、降、原順序 | [ ] 部分：(a) 完成，(b) 分三次單擊已驗；三下同一次送出的 tmux 未跑 |
+| R14 | 點表頭循環排序，連點也前進 | (a)+(b) | (a) 注入 `now`，間隔 **100ms** 連點同一表頭三下：asc -> desc -> none（`order` 為 identity），每一下都生效（不因 n>=2 被丟掉）；第 4 下回到 asc；間隔 >400ms 連點同樣 asc -> desc -> none；換欄從 asc 開始；(b) 單一 `sgr` 內連送三次 click 表頭（`click` 函式連呼三次，不 sleep），capture 的資料列順序為原順序（三下一輪）；分開三次 click 依序為升、降、原順序 | [x] (a) 完成；驗收者用 tmux 驗到（2026-11-30）：分三次單擊依序升、降、原順序；同一次 send-keys 連點三下回原順序 |
 | R15 | 整欄數字才數值比較 | (a) | 欄值 `["10","9","100"]` 升冪 = 9,10,100；`["10","9","a"]` 整欄字串比較，byte 序為 10,100,9,a（`["10","9","a","100"]` 的結果）；`["", "5"]` 整欄字串；`"1e3"`、`"-2.5"`、`"+7"`、`".5"` 為數字；`"NaN"`、`"0x10"`、`"1_0"` 不是；19 位 bigint `9007199254740993` 與 `…992` 能正確比出大小 | [x] (a) 完成 |
 | R16 | NULL 永遠最後、穩定排序 | (a) | 含 NULL 的欄升冪與降冪 NULL 都在最後；兩列鍵值相同時保持原順序（升冪與降冪各驗一次） | [x] (a) 完成 |
-| R17 | 表頭 ASCII `^`/`v`，欄寬不夠截欄名 | (a)+(b) | (a) 升冪 `View` 表頭含 `名稱 ^`、降冪 `v`；欄名比欄寬長時為 `…` + 標示，標示仍在；(b) capture 表頭含 `^` | [x] (a)+(b) 完成（T13 tmux 2026-11-30） |
+| R17 | 表頭 ASCII `^`/`v`；排序欄放不下「名稱 ^」時加寬 2 欄，完整欄名與標示都看得到 | (a)+(b) | (a) 升冪 `View` 表頭含 `名稱 ^`、降冪 `v`；hotel `stars` 欄排序後表頭為 `stars ^`、取消排序恢復原寬、其他欄寬不變、命中座標跟著加寬；欄名被 `maxColWidth` 截斷時仍為 `…` + 標示；(b) capture 表頭含 `stars ^` | [x] (a)+(b) 完成（T13 tmux 2026-11-30） |
 | R18 | 排序後選取與複製依畫面順序 | (a) | 排序後點第 1 列，`cell()` 是畫面第 1 列的值；`csv()`、`json()` 的列順序等於 `order`；複製整列選單用的也是畫面列 | [x] (a) 完成 |
 | R19 | 滾輪垂直、Shift+滾輪與 Wheel Left/Right 水平 | (a)+(b) | (a) 1000 列：`MouseWheelDown` 使 `top`+3 且 clamp；`MouseWheelDown` + `Mod: ModShift` 使 `leftCol`+1；`MouseWheelRight`/`Left` 同；`wheelDelta` 不再把 Left/Right 當垂直；(b) `wheel 65`、`wheel 69`（Shift）、`wheel 67`（右）各送一次，capture 的可見列／欄改變 | [x] (a)+(b) 完成（T13 tmux 2026-11-30）：滾輪、Shift+滾輪、右滾輪 |
 | R20 | 滾輪不移動選取，之後鍵盤移動會捲回游標 | (a) | 選中 (0,0)，水平捲到 `leftCol=3` 後 `cc` 仍為 0；按 `down` 後 `leftCol` 回到可見 `cc` | [x] (a) 完成 |
@@ -125,14 +125,14 @@ S=dbee; tmux new-session -d -s $S -x 100 -y 30 \
 | R24 | 表頭右鍵只有三項 | (a) | 右鍵表頭：`menu.items` 恰為複製欄名、複製全部（CSV）、複製全部（JSON） | [x] (a) 完成 |
 | R25 | 資料庫列／欄位列／文字結果／空白處不彈選單 | (a) | 各右鍵一次：`menu.open==false`，但 `focus` 改為該窗格 | [x] (a) 完成 |
 | R26 | 儲存格選單五項與內容 | (a)+(b) | (a) 對每項執行，攔截 `tea.SetClipboard` 的字串：值、單列 JSON（欄序、NULL=null）、欄名、CSV、JSON；(b) 點「複製欄名」後狀態列「已複製」（OSC52 實際寫入系統剪貼簿屬終端機行為，與 v0.1 R 同樣不在 tmux 內驗證） | [x] (a) 完成；(b) 複製值已驗（狀態列已複製儲存格） |
-| R27 | 資料表選單四項 | (a)+(b) | (a) 預覽 = 與雙擊相同語句；複製表名；SELECT 範本放進編輯區且 `ed.Value()` 含 `SELECT … FROM <表> LIMIT 100`；重新載入 schema 送出 `loadSchema` 且展開集合只留存在的表；(b) 點「在編輯區插入 SELECT 範本」後編輯區出現範本 | [ ] 部分： (a) 完成，(b) 未跑 |
+| R27 | 資料表選單四項 | (a)+(b) | (a) 預覽 = 與雙擊相同語句；複製表名；SELECT 範本放進編輯區且 `ed.Value()` 含 `SELECT … FROM <表> LIMIT 100`；重新載入 schema 送出 `loadSchema` 且展開集合只留存在的表；(b) 點「在編輯區插入 SELECT 範本」後編輯區出現範本 | [x] (a) 完成；驗收者用 tmux 驗到（2026-11-30）：點「在編輯區插入 SELECT 範本」後編輯區出現範本，另驗預覽、複製表名、重新載入 schema |
 | R28 | 連線選單兩項 | (a) | 「連線」與單擊相同結果；「複製名稱」剪貼簿 == 連線名稱 | [x] (a) 完成 |
-| R29 | 編輯區選單五項 | (a)+(b) | (a) 有選取時：剪下（文字被移除、剪貼簿有值）、複製、貼上（插入 `m.clip`）、全選（選取 == 全文）、執行選取範圍（只跑選取）；(b) 全選後 `rclick` -> 點「複製」 -> 再點「貼上」，編輯區文字加倍 | [ ] 部分： (a) 完成，(b) 只驗全選；剪下／複製／貼上未在 tmux 跑 |
+| R29 | 編輯區選單五項 | (a)+(b) | (a) 有選取時：剪下（文字被移除、剪貼簿有值）、複製、貼上（插入 `m.clip`）、全選（選取 == 全文）、執行選取範圍（只跑選取）；(b) 全選後 `rclick` -> 點「複製」 -> 再點「貼上」，編輯區文字加倍 | [x] (a) 完成；驗收者用 tmux 驗到（2026-11-30）：全選、複製、貼上、剪下、執行選取範圍都跑過，貼上後文字加倍 |
 | R30 | 無選取／空剪貼簿時對應項暗色且無效 | (a) | 無選取：執行選取範圍 `enabled==false`，點它選單不關、不執行；`m.clip==""`：貼上同理；↑↓ 跳過這些項 | [x] (a) 完成 |
 | R31 | 編輯區右鍵保留選取與游標 | (a) | 先選一段，在編輯區別處右鍵：`SelectedText()` 與 `CursorOffset()` 不變 | [x] (a) 完成 |
-| R32 | 點項目執行並關閉；點外面只關閉不穿透 | (a)+(b) | (a) 點選單外的儲存格：選單關閉且 `res.cr/cc` 不變；點項目：動作發生、選單關閉；右鍵放開事件不觸發項目；(b) 開選單後 click 空白處，選單消失、選取格不變 | [ ] 部分： (a) 完成，(b) 未跑（點選單外） |
-| R33 | 選單鍵盤：↑↓ Enter Esc，其餘吞掉 | (a)+(b) | (a) 開選單後送 `x`、`ctrl+r`、`tab`：`ed.Value()`、`running`、`focus` 都不變；`ctrl+q` 仍離開；↑↓ 跳過暗色項；Enter 執行；Esc 關閉；(b) `rclick` -> `Down` -> `Enter` 執行第 2 項 | [ ] 部分： (a) 完成，(b) 未跑 |
-| R34 | 選單 hover 高亮 | (a)+(b) | (a) 送 `MouseMotionMsg{Button: MouseNone}` 到第 3 項：`menu.cur==2`；(b) `sgr 35` 移到項目上，`capture-pane -e` 該列含 `\e[7m` | [ ] 部分： (a) 完成，(b) 選單 hover 未用 capture -e 驗 |
+| R32 | 點項目執行並關閉；點外面只關閉不穿透 | (a)+(b) | (a) 點選單外的儲存格：選單關閉且 `res.cr/cc` 不變；點項目：動作發生、選單關閉；右鍵放開事件不觸發項目；(b) 開選單後 click 空白處，選單消失、選取格不變 | [x] (a) 完成；驗收者用 tmux 驗到（2026-11-30）：選單開著點別的儲存格只關選單、選取格不變；點工具列「執行」只關選單 |
+| R33 | 選單鍵盤：↑↓ Enter Esc，其餘吞掉 | (a)+(b) | (a) 開選單後送 `x`、`ctrl+r`、`tab`：`ed.Value()`、`running`、`focus` 都不變；`ctrl+q` 仍離開；↑↓ 跳過暗色項；Enter 執行；Esc 關閉；(b) `rclick` -> `Down` -> `Enter` 執行第 2 項 | [x] (a) 完成；驗收者用 tmux 驗到（2026-11-30）：開選單後 x、Tab、Ctrl+R 被吞掉，Down、Enter 執行第 2 項 |
+| R34 | 選單 hover 高亮 | (a)+(b) | (a) 送 `MouseMotionMsg{Button: MouseNone}` 到第 3 項：`menu.cur==2`；(b) `sgr 35` 移到項目上，`capture-pane -e` 該列含 `\e[7m` | [x] (a) 完成；驗收者用 tmux 驗到（2026-11-30）：hover 第 3 項該列含 `\e[7m` |
 | R35 | Esc 順序：選單 -> 補全 -> 取消查詢 -> 關浮窗 | (a) | 構造同時有補全視窗、執行中查詢、選單開著：連按 Esc 依序關掉；選單關閉後的三層與 v0.1 測試相同；右鍵開選單時補全視窗立刻關閉 | [x] (a) 完成 |
 
 ### 彈出視窗
@@ -144,15 +144,15 @@ S=dbee; tmux new-session -d -s $S -x 100 -y 30 \
 | R38 | 開啟 <400ms 或多擊時忽略「是」 | (a) | 開啟後 100ms 內點「是」：忽略，視窗仍在；`n==2` 的「是」（同一目標、間隔 <400ms，且開啟已超過 400ms）：忽略；從選單「執行選取範圍」連點兩下的情境完整重現（第二下落在剛開啟的確認視窗上）：不會執行 | [x] (a) 完成；(b) 見端到端案例 3 |
 | R39 | 補全候選可單擊接受、滾輪移動 | (a)+(b) | (a) `editor` 測試：開補全後點第 2 個候選，文字被替換成該候選；wheel down：`idx`+1 且視窗跟著捲；點補全視窗外：關閉並定位游標；(b) 輸入 `SEL`，點候選，編輯區出現完整關鍵字 | [x] (a) 完成，(b) 單擊補全候選已驗 |
 | R40 | 歷史單擊放回編輯區、滾輪、點外關閉 | (a)+(b) | (a) 點第 2 列：`ed.Value()` 含該 SQL、`focus==paneEditor`、`ov.kind==ovNone`；wheel down：`hcur`+3 且 clamp；點視窗外：關閉且編輯區不變；點搜尋列：無事；(b) Ctrl+P 後 click 一列 | [x] (a)+(b) 完成（T13 tmux 2026-11-30）：單擊歷史列、滾輪 |
-| R41 | 儲存格視窗滾輪與點外關閉 | (a)+(b) | (a) 長內容：wheel down 後捲動量增加並在 Update 端 clamp 到上限（再多滾也不超過）；點視窗外：關閉；點視窗內：不關；(b) 開長 JSON 格，`wheel 65`，capture 內容往下走 | [ ] 部分： (a) 完成，(b) 視窗可開、點外關閉已驗；內容太短，滾輪捲動只有 (a) 證據 |
+| R41 | 儲存格視窗滾輪與點外關閉 | (a)+(b) | (a) 長內容：wheel down 後捲動量增加並在 Update 端 clamp 到上限（再多滾也不超過）；點視窗外：關閉；點視窗內：不關；(b) 開長 JSON 格，`wheel 65`，capture 內容往下走 | [x] (a) 完成；驗收者用 tmux 驗到（2026-11-30）：200 行儲存格連捲 100 下停在 171-200 行，往上捲一下回 168（Update 端 clamp） |
 | R42 | 無連線時放回歷史不 panic（回歸測試） | (a) | `sess==nil`、編輯區有內容時送歷史 Enter 與單擊：不 panic、內容被插入（程式已有 `a.sess != nil` 保護，此條只防回歸） | [x] (a) 完成 |
 
 ### 編輯區
 
 | R | 條件 | 方式 | 驗證做法 | 狀態 |
 |---|---|---|---|---|
-| R43 | 保留點擊定位與拖曳選取，含移出編輯區後持續 | (a)+(b) | (a) press (3,1) -> motion 到編輯區外（X 超出、Y 超出）-> release：選取範圍正確且 `drag` 回 idle；(b) `drag` 選一段文字，capture 反白，Ctrl+C 後貼上驗證 | [ ] 部分： (a) 完成（T4），(b) 拖曳選取未在 tmux 驗 |
-| R55 | 小視窗確認視窗的按鈕命中 | (a)+(b) | (a) `WindowSizeMsg{50,14}`，待確認語句 **1 句**與 **5 句**各一次：`View()` 含 `[ 是 (y) ]` 與 `[ 否 ]`；`hit()` 在兩個按鈕中心座標分別回傳 `regConfirmYes`、`regConfirmNo`，且該座標在 `View()` 同一格的文字屬於對應按鈕；高度更小的合法尺寸（50x14 是下限）內框 >=4 行時也成立；(b) `-x 50 -y 14` 實際觸發兩種情況，capture 看到兩個按鈕，click 否取消 | [ ] 部分：(a) 完成，(b) 50x14 單句已驗；5 句未跑 |
+| R43 | 保留點擊定位與拖曳選取，含移出編輯區後持續 | (a)+(b) | (a) press (3,1) -> motion 到編輯區外（X 超出、Y 超出）-> release：選取範圍正確且 `drag` 回 idle；(b) `drag` 選一段文字，capture 反白，Ctrl+C 後貼上驗證 | [x] (a) 完成（T4）；驗收者用 tmux 驗到（2026-11-30）：拖曳選到 `SELECT`，拖出編輯區外（150,30）放開後選取持續，Ctrl+C 的 OSC52 內容正確 |
+| R55 | 小視窗確認視窗的按鈕命中 | (a)+(b) | (a) `WindowSizeMsg{50,14}`，待確認語句 **1 句**與 **5 句**各一次：`View()` 含 `[ 是 (y) ]` 與 `[ 否 ]`；`hit()` 在兩個按鈕中心座標分別回傳 `regConfirmYes`、`regConfirmNo`，且該座標在 `View()` 同一格的文字屬於對應按鈕；高度更小的合法尺寸（50x14 是下限）內框 >=4 行時也成立；(b) `-x 50 -y 14` 實際觸發兩種情況，capture 看到兩個按鈕，click 否取消 | [x] (a) 完成；驗收者用 tmux 驗到（2026-11-30）：50x14 下 1 句與 5 句（3 句加「…還有 2 句」）都有 `[ 是 (y) ]`、`[ 否 ]`，點否取消、等 0.7 秒後點是才執行 |
 | R44 | 雙擊選字、三擊選行 | (a)+(b) | (a) `SELECT user_id FROM t`：在 `user_id` 上雙擊選 `user_id`（`_` 算字內）；在空白上雙擊選該段空白；中文字依 `wordClass`；三擊選整行（不含換行）；超過 400ms 或位置差一格不算；(b) `dclick`／`tclick` 後 `Ctrl+C`，再貼上或看反白 | [x] (a)+(b) 完成（T13 tmux 2026-11-30）：雙擊選字、三擊選行（以 Ctrl+X 驗證選取範圍） |
 
 ### 窗格尺寸
@@ -160,7 +160,7 @@ S=dbee; tmux new-session -d -s $S -x 100 -y 30 \
 | R | 條件 | 方式 | 驗證做法 | 狀態 |
 |---|---|---|---|---|
 | R45 | 拖曳分隔線與最小尺寸 | (a)+(b) | (a) 在 x=lw-1 press -> motion 到 x=40 -> release：`layout().conns.w` 對應變大；拖到 x=3：左欄寬 = 20；拖到 x=w-2：右側寬 = 30；水平分隔線拖到最上與最下：編輯區與結果區各 >= 5；press 的 offset 使第一個 motion 不跳動；(b) 用 `drag` 從 (25,5) 到 (45,5)，capture 看出左欄變寬 | [x] (a)+(b) 完成（T13 tmux 2026-11-30） |
-| R46 | 存檔、還原、視窗小時自動縮小 | (a)+(b) | (a) 拖完 release：`$XDG_STATE_HOME/dbee/ui.json` 存在、內容符合格式、`stat` 權限 0600、目錄 0700；新 `App` 讀回後 `layout()` 相同；視窗從 160 縮到 60：有效寬 clamp、ui.json 沒被改寫；再放大回到原比例；壞 JSON、`version:2`、比例 `1.5` 或 `NaN`：忽略並用預設；(b) 拖曳後 `Ctrl+Q`、重啟，capture 的版面與拖曳後一致；`tmux resize-window -x 60` 後仍不錯位 | [ ] 部分： (a) 完成，(b) 拖曳、Ctrl+Q、重啟還原與權限 0700／0600 已驗；縮小視窗未跑 |
+| R46 | 存檔、還原、視窗小時自動縮小 | (a)+(b) | (a) 拖完 release：`$XDG_STATE_HOME/dbee/ui.json` 存在、內容符合格式、`stat` 權限 0600、目錄 0700；新 `App` 讀回後 `layout()` 相同；視窗從 160 縮到 60：有效寬 clamp、ui.json 沒被改寫；再放大回到原比例；壞 JSON、`version:2`、比例 `1.5` 或 `NaN`：忽略並用預設；(b) 拖曳後 `Ctrl+Q`、重啟，capture 的版面與拖曳後一致；`tmux resize-window -x 60` 後仍不錯位 | [x] (a) 完成；驗收者用 tmux 驗到（2026-11-30）：兩條分隔線拖曳後 ui.json 0600、目錄 0700，Ctrl+Q 重啟還原；resize 到 60x20、50x14 不錯位、ui.json 內容與 mtime 未變，放大回原比例 |
 
 ### 工具列
 
@@ -188,7 +188,7 @@ S=dbee; tmux new-session -d -s $S -x 100 -y 30 \
 | # | 測試 | 預期結果 | 狀態 |
 |---|------|----------|------|
 | 1 | 啟動 -> click 工具列連線 -> click 連線 -> click 資料表 -> dclick 資料表 -> click 表頭兩次 -> rclick 儲存格 -> 點複製值 | 一條龍不碰鍵盤完成；每一步 capture 符合預期 | [x] tmux 分段驗過（連線、展開、預覽、排序、右鍵複製值，全程沒碰鍵盤） |
-| 2 | 拖曳垂直與水平分隔線 -> Ctrl+Q -> 重啟 | 版面還原，ui.json 權限 0600 | [ ] 部分：只拖了垂直分隔線，水平分隔線的 tmux 實測未跑 |
+| 2 | 拖曳垂直與水平分隔線 -> Ctrl+Q -> 重啟 | 版面還原，ui.json 權限 0600 | [x] 驗收者用 tmux 驗到（2026-11-30）：兩條分隔線都拖，ui.json 為 {version:1,left_ratio:0.375,edit_ratio:0.209}，權限 0600，重啟版面還原 |
 | 3 | 正式庫連線：選取 `DELETE` 語句 -> rclick 編輯區 -> 在「執行選取範圍」的同一個座標連點兩下（第一下執行選取、開確認視窗；第二下同座標落在新開的確認視窗上） | **沒有執行**（capture 的狀態列與結果區沒有該語句的執行結果，R56 guard 吞掉第二下、`openedAt` 400ms 為第二層保險）；之後單點 `[ 否 ]` 取消，顯示「已取消執行」。不斷言確認視窗是否仍在（取決於第二下是否落在視窗外，視窗外 = 取消，見 R37） | [x] tmux：沒有執行，確認視窗仍在，點否顯示已取消執行 |
 
 ### 邊界案例
@@ -197,11 +197,11 @@ S=dbee; tmux new-session -d -s $S -x 100 -y 30 \
 |---|------|----------|------|
 | 1 | 結果為文字（影響筆數、錯誤）時點結果區、點表頭位置、右鍵 | 不 panic、不彈選單、不排序 | [x] (a) 選單不彈、不 panic |
 | 2 | 0 列結果、0 欄結果點擊與排序 | 不 panic | [x] (a) TestZeroColumnResultDoesNotPanic |
-| 3 | 300 欄寬表水平滾輪到最右再繼續 | `leftCol` clamp，不 panic | [ ] 部分：(a) 以較少欄數測 clamp，300 欄未測 |
+| 3 | 300 欄寬表水平滾輪到最右再繼續 | `leftCol` clamp，不 panic | [ ] 部分：(a) 以較少欄數測 clamp；300 欄寬表的 tmux 實測沒有任何驗收者跑過（驗收者最多用 753 筆、數十欄的 information_schema.columns） |
 | 4 | 視窗在拖曳中被縮小（`WindowSizeMsg`） | 狀態機回到合法狀態，尺寸 clamp | [x] (a) |
 | 5 | 拖曳中收到新的左鍵 press（上次 release 遺失） | 重置後重新判斷 | [x] (a) |
 | 6 | 滑鼠座標超出畫面（X 或 Y 負數／超過視窗） | 忽略或 clamp，不 panic | [x] (a) TestMouseEdgeCases |
-| 7 | 終端機 50x14 開選單、確認視窗、連線選擇視窗 | 都落在畫面內；確認視窗的兩個按鈕仍可見且可點（R55） | [ ] 部分：確認視窗與選單位置已驗，連線選擇視窗在 50x14 未驗 |
+| 7 | 終端機 50x14 開選單、確認視窗、連線選擇視窗 | 都落在畫面內；確認視窗的兩個按鈕仍可見且可點（R55） | [x] 驗收者用 tmux 驗到（2026-11-30）：50x14 下連線選擇視窗、表格選單、確認視窗都落在畫面內，確認視窗按鈕可點 |
 | 8 | 查詢執行中點連線列、點資料庫列、點表頭 | 連線／切換顯示既有「先按 Esc 取消」；排序仍可（只改顯示） | [x] (a) TestMouseEdgeCases |
 | 9 | 沒有連線時點預覽、點執行、右鍵資料表 | 顯示「尚未連線」或不彈選單，不 panic | [x] (a) TestMouseEdgeCases（預覽、執行、右鍵資料表、文字結果） |
 | 10 | 連線名稱含中文與超長名稱的工具列 | 以顯示寬度截斷，不錯位 | [x] (a) TestToolbarConnNameTruncatedToFit |
@@ -210,7 +210,7 @@ S=dbee; tmux new-session -d -s $S -x 100 -y 30 \
 
 | # | 測試 | 預期結果 | 狀態 |
 |---|------|----------|------|
-| 1 | `ui.json` 是壞 JSON／空檔／目錄／權限 0000 | 啟動用預設版面，不報錯；之後拖曳能覆寫（或顯示一行寫入失敗訊息） | [ ] 部分：壞 JSON、版本、比例已測；目錄與權限 0000 未測 |
+| 1 | `ui.json` 是壞 JSON／空檔／目錄／權限 0000 | 啟動用預設版面，不報錯；之後拖曳能覆寫（或顯示一行寫入失敗訊息） | [ ] 部分：壞 JSON、版本、比例有單元測試（`TestLoadUIIgnoresBadValues`）；目錄與權限 0000 未測，tmux 實測因驗收環境 guard 擋下寫入壞檔而沒跑 |
 | 2 | `XDG_STATE_HOME` 指到唯讀目錄 | 拖曳放開時狀態列顯示儲存失敗，程式不退出 | [x] (a) TestSaveFailureShowsStatus |
 | 3 | 同一個 session 內連續 1000 個 motion 事件 | 無可感延遲（T4 量測值寫進 PROGRESS） | [x] (a) TestMotionThroughput（約 0.31ms/個） |
 | 4 | 全套 `go test ./...`、`go vet ./...` | 全綠 | [x] go vet、make test 全綠 |

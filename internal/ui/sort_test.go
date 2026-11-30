@@ -127,7 +127,7 @@ func TestSortHeaderMarker(t *testing.T) {
 	v.cols[0] = "very_long_name"
 	v.widths[0] = 8
 	h := ansi.Strip(v.lines()[0])
-	if !strings.HasPrefix(h, "very_… v") || ansi.StringWidth(strings.Split(h, " i")[0]) != 8 {
+	if !strings.HasPrefix(h, "very_lo… v") || ansi.StringWidth(strings.Split(h, " i")[0]) != 10 {
 		t.Errorf("欄名被截短但標示仍在：%q", h)
 	}
 }
@@ -167,5 +167,28 @@ func TestResultAccessorsSurviveOutOfRange(t *testing.T) {
 	txt.sortBy(0)
 	if _, ok := txt.cell(); ok {
 		t.Error("文字結果沒有儲存格")
+	}
+}
+
+func TestSortedNarrowColumnShowsFullNameAndMarker(t *testing.T) {
+	r := &db.Result{Columns: []string{"id", "stars"}, IsQuery: true,
+		Rows: [][]*string{{sp("1"), sp("5")}, {sp("2"), sp("3")}}}
+	v := &resultView{w: 40, h: 20}
+	v.setTable(r)
+	plain := ansi.Strip(v.lines()[0])
+	if !strings.HasPrefix(plain, "id stars") {
+		t.Fatalf("未排序表頭 %q", plain)
+	}
+	v.sortBy(1)
+	if h := ansi.Strip(v.lines()[0]); !strings.HasPrefix(h, "id stars ^") {
+		t.Errorf("升冪表頭要完整 stars ^：%q", h)
+	}
+	if _, c, head, ok := v.at(7, 0); !ok || !head || c != 1 {
+		t.Errorf("加寬後的標示格仍屬 stars：c=%d head=%v ok=%v", c, head, ok)
+	}
+	v.sortBy(1)
+	v.sortBy(1)
+	if h := ansi.Strip(v.lines()[0]); !strings.HasPrefix(h, "id stars") || strings.Contains(h, "^") || strings.Contains(h, " v") {
+		t.Errorf("取消排序要恢復原寬：%q", h)
 	}
 }

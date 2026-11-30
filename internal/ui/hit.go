@@ -142,7 +142,7 @@ func (v *resultView) at(x, y int) (row, col int, head, ok bool) {
 		}
 	}
 	for c, used := v.leftCol, 0; c < len(v.cols); c++ {
-		used += v.widths[c] + 1
+		used += v.colW(c) + 1
 		if x < used {
 			return row, c, y == 0, true
 		}

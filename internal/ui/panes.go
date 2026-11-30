@@ -51,7 +51,10 @@ func box(title string, lines []string, w, h int, focused bool) []string {
 		st = accent
 	}
 	iw, ih := w-2, h-2
-	t := " " + title + " "
+	t := ""
+	if title != "" {
+		t = " " + title + " "
+	}
 	top := "╭─" + t + strings.Repeat("─", max(iw-1-ansi.StringWidth(t), 0))
 	out := []string{st.Render(fit(top, iw+1) + "╮")}
 	for i := 0; i < ih; i++ {

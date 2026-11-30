@@ -516,3 +516,43 @@ func TestPickActiveConnCancelsPendingConnect(t *testing.T) {
 		t.Errorf("進行中的連線應作廢：active=%d", m.(App).active)
 	}
 }
+
+func TestTooSmallKeepsMenuAndMouseState(t *testing.T) {
+	a, _ := withClock(treeApp(t))
+	l := mustLayout(a)
+	x, y := l.tree.inner().x+2, l.tree.inner().y+1
+	a = rclick(a, x, y)
+	if !a.menu.open {
+		t.Fatal("前置：選單應已開啟")
+	}
+	a.hover = hoverKey{regTreeRow, 1}
+	a = sized(t, a, 49, 14)
+	menu0, clicks0, drag0, hover0 := a.menu, a.clicks, a.drag, a.hover
+	for _, m := range []tea.Msg{
+		tea.MouseClickMsg{X: 3, Y: 3, Button: tea.MouseRight},
+		tea.MouseReleaseMsg{X: 3, Y: 3, Button: tea.MouseRight},
+		tea.MouseClickMsg{X: 3, Y: 3, Button: tea.MouseLeft},
+		tea.MouseMotionMsg{X: 4, Y: 4, Button: tea.MouseLeft},
+		tea.MouseReleaseMsg{X: 4, Y: 4, Button: tea.MouseLeft},
+		tea.MouseMotionMsg{X: 5, Y: 5},
+		tea.MouseWheelMsg{X: 3, Y: 3, Button: tea.MouseWheelDown},
+	} {
+		a = send(t, a, m)
+		if !a.menu.open || a.clicks != clicks0 || a.drag != drag0 || a.hover != hover0 || a.menu.cur != menu0.cur {
+			t.Fatalf("%T 在 49x14 不該改任何狀態：menu.open=%v clicks=%+v drag=%v hover=%+v", m, a.menu.open, a.clicks, a.drag, a.hover)
+		}
+	}
+	a = sized(t, a, 100, 30)
+	if !a.menu.open {
+		t.Error("放大回來選單應還開著")
+	}
+}
+
+func TestBoxEmptyTitleHasContinuousTopBorder(t *testing.T) {
+	if top := ansi.Strip(box("", nil, 10, 3, true)[0]); top != "╭────────╮" {
+		t.Errorf("空標題上框 %q", top)
+	}
+	if top := ansi.Strip(box("標題", nil, 12, 3, true)[0]); !strings.HasPrefix(top, "╭─ 標題 ─") {
+		t.Errorf("有標題的上框不變：%q", top)
+	}
+}

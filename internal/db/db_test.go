@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/miyago9267/dbee/internal/config"
+	"github.com/miyago9267/dbee/internal/sqlparse"
 )
 
 func str(s string) *string { return &s }
@@ -145,5 +146,17 @@ func TestWithDBName(t *testing.T) {
 	}
 	if got := quoteIdent("a`b"); got != "`a``b`" {
 		t.Errorf("quoteIdent = %q", got)
+	}
+}
+
+func TestNilConnReturnsErrorNotPanic(t *testing.T) {
+	for _, d := range []sqlparse.Dialect{sqlparse.MySQL, sqlparse.Postgres} {
+		s := &session{d: d}
+		if _, err := s.Schema(context.Background()); err == nil {
+			t.Errorf("%v Schema 在 conn 為 nil 時應回傳錯誤", d)
+		}
+		if err := s.UseDatabase(context.Background(), "x"); err == nil {
+			t.Errorf("%v UseDatabase 在 conn 為 nil 時應回傳錯誤", d)
+		}
 	}
 }

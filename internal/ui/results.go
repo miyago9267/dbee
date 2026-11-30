@@ -203,10 +203,19 @@ func (v *resultView) reveal() {
 	}
 }
 
+// colW 是第 c 欄實際顯示寬度；排序中的欄在放不下「名稱 ^」時加寬 2 欄。
+func (v *resultView) colW(c int) int {
+	w := v.widths[c]
+	if v.sortDir != sortNone && v.sortCol == c && ansi.StringWidth(v.cols[c])+2 > w {
+		w += 2
+	}
+	return w
+}
+
 func (v *resultView) span(a, b int) int {
 	n := 0
 	for i := a; i <= b; i++ {
-		n += v.widths[i] + 1
+		n += v.colW(i) + 1
 	}
 	return n - 1
 }
@@ -279,7 +288,7 @@ func (v *resultView) lines() []string {
 	}
 	used := 0
 	for c := v.leftCol; c < len(v.cols) && used < v.w; c++ {
-		wd := min(v.widths[c], v.w-used)
+		wd := min(v.colW(c), v.w-used)
 		name := ansi.Truncate(v.cols[c], wd, "…")
 		if v.sortDir != sortNone && v.sortCol == c {
 			mark := map[sortDir]string{sortAsc: "^", sortDesc: "v"}[v.sortDir]

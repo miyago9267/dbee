@@ -244,6 +244,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, cmd
 		}
 	case tea.MouseClickMsg, tea.MouseWheelMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg:
+		if _, ok := a.layout(); !ok {
+			return a, nil
+		}
 		if c, ok := m.(tea.MouseClickMsg); ok {
 			switch c.Button {
 			case tea.MouseLeft:
