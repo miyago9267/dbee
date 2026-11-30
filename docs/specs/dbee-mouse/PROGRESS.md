@@ -75,6 +75,11 @@ created: 2026-11-30
 - 安全檢查（T13）：`ui.json` 以 0700 目錄與 0600 暫存檔加 chmod 寫入（tmux 實測 0700／0600）；剪貼簿只有 `tea.SetClipboard` 與編輯器內部 `clip`，程式裡沒有讀系統剪貼簿的路徑；選單「執行選取範圍」、工具列「執行」都走 `execute()`，正式庫的非唯讀語句一律先開確認視窗（tmux 實測選單雙擊不會執行，點「是」才執行）；表格選單「預覽」只送 `SELECT * ... LIMIT 100`，與鍵盤 Enter 相同、不經確認。
 - T4 量測：連續 1000 個 motion 的 Update 加 View 約 314ms（每個約 0.31ms）。
 
+## 驗收修正 第 1 輪（2026-11-30）
+
+- P2（medium，成立）：連線進行中改點使用中的連線（左欄單擊或 `ovConns` 選取），原本不遞增 `connSeq`，前一下的 connect 回來照樣成為使用中。已重現（單元測試先失敗）。修法：新增 `App.connWait` 標記進行中的連線，使用中連線被點時呼叫 `dropPendingConnect()` 遞增 `connSeq` 作廢並把狀態列還原為「已連線：<名稱>」；閒置時點使用中連線仍不動 `connSeq`（R5 不變）。測試：`TestClickActiveConnCancelsPendingConnect`、`TestPickActiveConnCancelsPendingConnect`。
+- 未做 tmux 重驗：以單元測試用真實 connect 的 msg 驗證順序，未重跑 tmux 兩下連點。
+
 ## Completed Phases
 
 <!-- Phase 完成後用 spec-archive.sh phase <slug> 將 phase block 搬到 archive/ -->

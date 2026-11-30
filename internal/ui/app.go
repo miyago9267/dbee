@@ -44,6 +44,7 @@ type App struct {
 	connList list
 	active   int
 	connSeq  int
+	connWait bool
 	sess     db.Session
 	schema   *db.Schema
 	tree     []treeItem
@@ -476,6 +477,7 @@ func (a App) pickConn() (tea.Model, tea.Cmd) {
 		a.connList.fix(l.conns.h - 2)
 	}
 	if i == a.active {
+		a.dropPendingConnect()
 		return a, nil
 	}
 	return a.connect()
@@ -664,6 +666,16 @@ func wheelH(m tea.Mouse) int {
 	return 0
 }
 
+// dropPendingConnect 讓進行中的連線作廢：最後一下點的是使用中連線時，不能被前一下的結果蓋掉。
+func (a *App) dropPendingConnect() {
+	if !a.connWait {
+		return
+	}
+	a.connSeq++
+	a.connWait = false
+	a.setStatus("已連線："+a.conns[a.active].Name, false)
+}
+
 func (a App) connect() (tea.Model, tea.Cmd) {
 	if a.running {
 		a.setStatus("查詢執行中，先按 Esc 取消", true)
@@ -673,6 +685,7 @@ func (a App) connect() (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 	a.connSeq++
+	a.connWait = true
 	idx, c, seq := a.connList.cur, a.conns[a.connList.cur], a.connSeq
 	a.setStatus("連線中："+c.Name+"…", false)
 	return a, func() tea.Msg {
@@ -687,6 +700,9 @@ func (a App) connect() (tea.Model, tea.Cmd) {
 }
 
 func (a App) connected(m connectedMsg) (tea.Model, tea.Cmd) {
+	if m.seq == a.connSeq {
+		a.connWait = false
+	}
 	if m.err != nil {
 		if m.seq == a.connSeq {
 			a.setStatus("連線失敗："+m.err.Error(), true)

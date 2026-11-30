@@ -478,3 +478,41 @@ func TestEditorDoubleClickSelectsWordTripleSelectsLine(t *testing.T) {
 		t.Errorf("差一格不算雙擊：%q", sel())
 	}
 }
+
+// 驗收 P2：連線進行中再點使用中的連線，前一個進行中的連線要作廢。
+func TestClickActiveConnCancelsPendingConnect(t *testing.T) {
+	a := connect(t, newApp(t), 0)
+	a, clk := withClock(a)
+	l := mustLayout(a)
+	clk.add(1000)
+	a, cmd := press(a, l.conns.x+3, l.conns.y+2)
+	if cmd == nil {
+		t.Fatal("應開始連線")
+	}
+	msg := cmd()
+	clk.add(1000)
+	a, cmd = press(a, l.conns.x+3, l.conns.y+1)
+	if cmd != nil {
+		t.Fatal("點使用中連線不該重連")
+	}
+	m, _ := a.Update(msg)
+	a = m.(App)
+	if a.active != 0 {
+		t.Errorf("進行中的連線應作廢：active=%d", a.active)
+	}
+}
+
+func TestPickActiveConnCancelsPendingConnect(t *testing.T) {
+	a := connect(t, newApp(t), 0)
+	a.connList.cur = 1
+	m, cmd := a.connect()
+	a = m.(App)
+	msg := cmd()
+	a.openConns()
+	a.ov.hcur = 0
+	m, _ = a.pickConn()
+	m, _ = m.(App).Update(msg)
+	if m.(App).active != 0 {
+		t.Errorf("進行中的連線應作廢：active=%d", m.(App).active)
+	}
+}

@@ -121,6 +121,7 @@ func (a App) dispatchPress(r region, m tea.MouseMsg, n int) (App, tea.Cmd, bool)
 		a.setFocus(paneConns)
 		a.connList.cur = r.idx
 		if r.idx == a.active {
+			a.dropPendingConnect()
 			return a, nil, false
 		}
 		model, cmd = a.connect()
