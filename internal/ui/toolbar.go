@@ -46,7 +46,14 @@ func (a App) toolbarConn() string {
 func (a App) toolbarLine() string {
 	s, x := "", 0
 	for _, b := range toolbarLayout(a.w, a.toolbarConn()) {
-		s += fit("", b.x-x) + b.label
+		l := b.label
+		switch {
+		case b.kind == tbCancel && !a.running:
+			l = dim.Render(l)
+		case a.hover == (hoverKey{regToolbar, int(b.kind)}) && a.ov.kind == ovNone && !a.menu.open:
+			l = reverse.Render(l)
+		}
+		s += fit("", b.x-x) + l
 		x = b.x + ansi.StringWidth(b.label)
 	}
 	return fit(s, a.w)

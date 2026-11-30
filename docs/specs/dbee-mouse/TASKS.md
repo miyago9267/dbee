@@ -31,8 +31,8 @@ created: 2026-11-30
 - [x] **T8 結果區排序**：`order` / `sortCol` / `sortDir`、數字欄判定、穩定排序、NULL 最後、表頭 `^`/`v`、`cell()`/`csv()`/`json()`/`click()` 走 `order`、游標跟著原列。驗收：R14-R18、R22。
 - [x] **T9 彈出視窗滑鼠**：確認視窗按鈕與 `openedAt` 保險；儲存格視窗滾輪與點外關閉；歷史單擊／滾輪／點外關閉；新增 `ovConns` 連線選擇視窗（點使用中連線只關閉）；確認視窗依 ADR-9 重排（按鈕固定在內框最後一行，高度不足先縮提示、空白、語句），`confirmButtons` 以實際位置回報；`insertHistory` 的 `sess == nil` 已有保護，只補 R42 回歸測試。驗收：R36-R38、R40-R42、R48（連線選擇視窗部分）、R55。
 - [x] **T10 編輯區**：`editor` 新增 `PopupRect`、補全單擊與滾輪（在 `editor.mouse` 內）、`SelectWord`、`SelectLine`、`Cut`、`Copy`、`Paste`、`SelectAll`、`HasSelection`、`HasClip`；App 在 `n==2/3` 時呼叫選字／選行。驗收：R39、R43、R44。
-- [ ] **T11 右鍵選單**：選單開啟時存目標快照（R57）、`execDone` 換結果時關閉儲存格／表頭選單、`resultView` 索引讀值全面範圍檢查；`internal/ui/menu.go`（元件、定位翻轉、模態鍵盤、hover、暗色項目）；四種目標的選單與動作（ADR-4）；Esc 優先順序；右鍵先聚焦並選取目標；連線選單的「連線」對使用中連線為暗色（R5）。驗收：R23-R35、R57、穿透案例中屬於選單的部分。
-- [ ] **T12 工具列功能與 hover**：執行／取消／歷史／連線按鈕的點擊、取消的暗色與可用狀態、hover 反白。驗收：R47-R50。
+- [x] **T11 右鍵選單**：選單開啟時存目標快照（R57）、`execDone` 換結果時關閉儲存格／表頭選單、`resultView` 索引讀值全面範圍檢查；`internal/ui/menu.go`（元件、定位翻轉、模態鍵盤、hover、暗色項目）；四種目標的選單與動作（ADR-4）；Esc 優先順序；右鍵先聚焦並選取目標；連線選單的「連線」對使用中連線為暗色（R5）。驗收：R23-R35、R57、穿透案例中屬於選單的部分。
+- [x] **T12 工具列功能與 hover**：執行／取消／歷史／連線按鈕的點擊、取消的暗色與可用狀態、hover 反白。驗收：R47-R50。
 - [ ] **T13 收尾**：README 補滑鼠操作表與「按住 Shift 拖曳可用終端機原生選字」；跑完 TESTS.md 的 tmux 實測；`go vet ./...`；安全檢查（`ui.json` 權限、剪貼簿只寫不讀、選單動作不繞過正式庫確認）；更新 PROGRESS.md 與 v0.1 SPEC 的 R8 備註（只在合併後由 Miyago 決定要不要動 v0.1 文件）。驗收：R1、R2、R4、全部 tmux 項目。
 - [ ] **T14 dbee-testdb 乾淨停止**：`cmd/dbee-testdb` 收到 SIGTERM、SIGHUP 時與 SIGINT 一樣乾淨停掉 embedded-postgres（現況用 `tmux kill-session` 會留下孤兒 postgres 佔住 35432）；啟動時 port 被佔用要給出清楚的錯誤。驗收：對 testdb 送 SIGTERM／SIGHUP 後沒有殘留 postgres；port 被佔時錯誤訊息指出是哪個 port。
 
