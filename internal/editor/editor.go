@@ -2,6 +2,7 @@
 package editor
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -157,4 +158,72 @@ func (m *Model) refresh() {
 	m.classes = tokenize(m.lexer, m.text, m.lines)
 	m.dirty = false
 	m.lexRuns++
+}
+
+// HasSelection 回報目前是否有選取文字。
+func (m Model) HasSelection() bool { return m.hasSel() }
+
+// HasClip 回報內部剪貼簿是否有內容。
+func (m Model) HasClip() bool { return m.clip != "" }
+
+// SelectAll 選取全文。
+func (m *Model) SelectAll() {
+	last := len(m.lines) - 1
+	m.anchor, m.cur, m.sel, m.want = pos{}, pos{last, len(m.lines[last])}, true, -1
+	m.comp.open = false
+	m.ensureVisible()
+}
+
+// SelectWord 選取相對於編輯器左上角 (x, y) 處依 wordClass 連續的一段。
+func (m *Model) SelectWord(x, y int) {
+	p := m.posAt(x, y)
+	l := m.lines[p.row]
+	if len(l) == 0 {
+		m.setSel(p, p)
+		return
+	}
+	i := min(p.col, len(l)-1)
+	c := wordClass(l[i])
+	a, b := i, i+1
+	for a > 0 && wordClass(l[a-1]) == c {
+		a--
+	}
+	for b < len(l) && wordClass(l[b]) == c {
+		b++
+	}
+	m.setSel(pos{p.row, a}, pos{p.row, b})
+}
+
+// SelectLine 選取 (x, y) 所在的整行（不含換行）。
+func (m *Model) SelectLine(x, y int) {
+	r := m.posAt(x, y).row
+	m.setSel(pos{r, 0}, pos{r, len(m.lines[r])})
+}
+
+func (m *Model) setSel(a, b pos) {
+	m.anchor, m.cur, m.sel, m.typing, m.want = a, b, true, false, -1
+	m.comp.open = false
+	m.ensureVisible()
+}
+
+// Copy 複製選取（沒有選取時複製游標所在行）到內部與系統剪貼簿。
+func (m *Model) Copy() tea.Cmd { return m.clipboard(false) }
+
+// Cut 與 Copy 相同，但會刪除被複製的內容。
+func (m *Model) Cut() tea.Cmd { return m.clipboard(true) }
+
+// Paste 貼上內部剪貼簿。
+func (m *Model) Paste() {
+	m.comp.open = false
+	m.paste()
+	m.refresh()
+	m.ensureVisible()
+}
+
+func (m *Model) clipboard(cut bool) tea.Cmd {
+	cmd := m.copy(cut)
+	m.comp.open = false
+	m.refresh()
+	m.ensureVisible()
+	return cmd
 }

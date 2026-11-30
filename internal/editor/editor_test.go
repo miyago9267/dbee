@@ -971,3 +971,104 @@ func TestCompletionNoExactOnly(t *testing.T) {
 		t.Fatalf("enter should insert newline: %q", m.Value())
 	}
 }
+
+func click(x, y int) tea.MouseClickMsg { return tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft} }
+
+func TestPopupRectAndClickAccept(t *testing.T) {
+	m := compEd()
+	if _, _, _, _, ok := m.PopupRect(); ok {
+		t.Fatal("no popup yet")
+	}
+	m = typeText(m, "x ")
+	m = keys(m, "ctrl+space")
+	x, y, w, h, ok := m.PopupRect()
+	if !ok || h < 2 || w <= 0 {
+		t.Fatalf("rect %d %d %d %d %v", x, y, w, h, ok)
+	}
+	rows := strings.Split(ansi.Strip(m.View()), "\n")
+	if !strings.Contains(rows[y+1], m.comp.items[1].Text) {
+		t.Fatalf("row %q should show item 2", rows[y+1])
+	}
+	want := m.comp.items[1].Text
+	m, _ = send(m, click(x+1, y+1))
+	if m.Value() != "x "+want || m.CompletionOpen() {
+		t.Fatalf("click accept: %q open=%v", m.Value(), m.CompletionOpen())
+	}
+}
+
+func TestPopupWheelAndClickOutside(t *testing.T) {
+	m := compEd()
+	m.SetSize(40, 20)
+	m = typeText(m, "")
+	m = keys(m, "ctrl+space")
+	x, y, _, _, _ := m.PopupRect()
+	wheel := func(b tea.MouseButton) tea.MouseWheelMsg { return tea.MouseWheelMsg{X: x + 1, Y: y, Button: b} }
+	m, _ = send(m, wheel(tea.MouseWheelDown))
+	if m.comp.idx != 1 {
+		t.Fatalf("idx %d", m.comp.idx)
+	}
+	for range 200 {
+		m, _ = send(m, wheel(tea.MouseWheelDown))
+	}
+	if m.comp.idx != len(m.comp.items)-1 {
+		t.Fatalf("idx should clamp at last: %d", m.comp.idx)
+	}
+	m, _ = send(m, wheel(tea.MouseWheelUp))
+	if m.comp.idx != len(m.comp.items)-2 || !m.CompletionOpen() {
+		t.Fatalf("wheel up idx %d", m.comp.idx)
+	}
+	m, _ = send(m, click(m.w-1, m.h-1))
+	if m.CompletionOpen() {
+		t.Fatal("click outside should close")
+	}
+}
+
+func TestSelectWordAndLine(t *testing.T) {
+	m := newEd()
+	m.SetValue("SELECT user_id FROM  t\n你好 abc")
+	g := m.gutterWidth()
+	sel := func() string { s, _ := m.SelectedText(); return s }
+	m.SelectWord(g+9, 0)
+	if sel() != "user_id" {
+		t.Fatalf("word %q", sel())
+	}
+	m.SelectWord(g+20, 0)
+	if sel() != "  " {
+		t.Fatalf("space %q", sel())
+	}
+	m.SelectWord(g+1, 1)
+	if sel() != "你好" {
+		t.Fatalf("cjk %q", sel())
+	}
+	m.SelectLine(g+3, 0)
+	if sel() != "SELECT user_id FROM  t" {
+		t.Fatalf("line %q", sel())
+	}
+	if !m.HasSelection() {
+		t.Fatal("HasSelection")
+	}
+}
+
+func TestClipboardMethods(t *testing.T) {
+	m := newEd()
+	m.SetValue("abc def")
+	if m.HasSelection() || m.HasClip() {
+		t.Fatal("fresh")
+	}
+	m.SelectAll()
+	if cmd := m.Copy(); cmd == nil || !m.HasClip() {
+		t.Fatal("copy")
+	}
+	if cmd := m.Cut(); cmd == nil || m.Value() != "" {
+		t.Fatalf("cut %q", m.Value())
+	}
+	m.Paste()
+	m.Paste()
+	if m.Value() != "abc defabc def" {
+		t.Fatalf("paste %q", m.Value())
+	}
+	m = keys(m, "ctrl+z")
+	if m.Value() != "abc def" {
+		t.Fatalf("undo %q", m.Value())
+	}
+}

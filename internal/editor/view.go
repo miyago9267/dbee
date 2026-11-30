@@ -55,7 +55,7 @@ func (m Model) View() string {
 		}
 		rows[i] = gutterStyle.Render(fmt.Sprintf("%*d ", gw-1, r+1)) + m.renderRow(r, tw)
 	}
-	m.overlayPopup(rows, gw)
+	m.overlayPopup(rows)
 	return strings.Join(rows, "\n")
 }
 
@@ -112,38 +112,53 @@ func (m Model) renderRow(r, tw int) string {
 	return sb.String() + strings.Repeat(" ", max(tw-used, 0))
 }
 
-func (m Model) overlayPopup(rows []string, gw int) {
+// popup 是補全視窗的版面：第一列 start、k 列、第一個可見候選 first、左緣 x、寬 pw。
+type popup struct{ start, k, first, x, pw, tw, kw int }
+
+func (m Model) popupLayout() (p popup, ok bool) {
 	if !m.comp.open || m.cur.row < m.top || m.cur.row >= m.top+m.h {
-		return
+		return p, false
 	}
 	y := m.cur.row - m.top
-	k := min(maxPopup, len(m.comp.items))
+	p.k = min(maxPopup, len(m.comp.items))
 	below, above := m.h-y-1, y
-	start := y + 1
-	if below < k && above > below {
-		k = min(k, above)
-		start = y - k
+	p.start = y + 1
+	if below < p.k && above > below {
+		p.k = min(p.k, above)
+		p.start = y - p.k
 	} else {
-		k = min(k, below)
+		p.k = min(p.k, below)
 	}
-	if k <= 0 {
+	if p.k <= 0 {
+		return p, false
+	}
+	p.first = max(0, m.comp.idx-p.k+1)
+	for _, c := range m.comp.items[p.first : p.first+p.k] {
+		p.tw, p.kw = max(p.tw, ansi.StringWidth(c.Text)), max(p.kw, ansi.StringWidth(c.Kind))
+	}
+	p.pw = min(p.tw+p.kw+4, m.w)
+	p.x = min(max(m.gutterWidth()+m.dispCol(pos{m.cur.row, m.comp.start})-m.left, 0), m.w-p.pw)
+	return p, true
+}
+
+// PopupRect 回傳補全視窗相對於編輯器左上角的矩形；沒有顯示時 ok 為 false。
+func (m Model) PopupRect() (x, y, w, h int, ok bool) {
+	p, ok := m.popupLayout()
+	return p.x, p.start, p.pw, p.k, ok
+}
+
+func (m Model) overlayPopup(rows []string) {
+	p, ok := m.popupLayout()
+	if !ok {
 		return
 	}
-	first := max(0, m.comp.idx-k+1)
-	items := m.comp.items[first : first+k]
-	tw, kw := 0, 0
-	for _, c := range items {
-		tw, kw = max(tw, ansi.StringWidth(c.Text)), max(kw, ansi.StringWidth(c.Kind))
-	}
-	pw := min(tw+kw+4, m.w)
-	x := min(max(gw+m.dispCol(pos{m.cur.row, m.comp.start})-m.left, 0), m.w-pw)
-	for i, c := range items {
-		text := " " + c.Text + strings.Repeat(" ", tw-ansi.StringWidth(c.Text)) + "  " + c.Kind + strings.Repeat(" ", kw-ansi.StringWidth(c.Kind)) + " "
+	for i, c := range m.comp.items[p.first : p.first+p.k] {
+		text := " " + c.Text + strings.Repeat(" ", p.tw-ansi.StringWidth(c.Text)) + "  " + c.Kind + strings.Repeat(" ", p.kw-ansi.StringWidth(c.Kind)) + " "
 		st := popupStyle
-		if first+i == m.comp.idx {
+		if p.first+i == m.comp.idx {
 			st = popupSel
 		}
-		row := start + i
-		rows[row] = ansi.Truncate(rows[row], x, "") + st.Render(ansi.Truncate(text, pw, "")) + ansi.TruncateLeft(rows[row], x+pw, "")
+		row := p.start + i
+		rows[row] = ansi.Truncate(rows[row], p.x, "") + st.Render(ansi.Truncate(text, p.pw, "")) + ansi.TruncateLeft(rows[row], p.x+p.pw, "")
 	}
 }

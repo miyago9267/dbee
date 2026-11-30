@@ -193,6 +193,9 @@ func (m *Model) posAt(x, y int) pos {
 
 func (m *Model) mouse(msg tea.MouseMsg) {
 	e := msg.Mouse()
+	if m.popupMouse(msg) {
+		return
+	}
 	switch msg.(type) {
 	case tea.MouseClickMsg:
 		switch e.Button {
@@ -221,6 +224,36 @@ func (m *Model) mouse(msg tea.MouseMsg) {
 			m.left += wheelStep
 		}
 	}
+}
+
+// popupMouse 處理補全視窗上的單擊（接受候選）與滾輪（移動候選）；回傳是否已處理。
+func (m *Model) popupMouse(msg tea.MouseMsg) bool {
+	x, y, w, h, ok := m.PopupRect()
+	e := msg.Mouse()
+	if !ok || e.X < x || e.X >= x+w || e.Y < y || e.Y >= y+h {
+		return false
+	}
+	switch msg.(type) {
+	case tea.MouseClickMsg:
+		if e.Button != tea.MouseLeft {
+			return false
+		}
+		p, _ := m.popupLayout()
+		m.comp.idx = p.first + e.Y - y
+		m.accept()
+		m.ensureVisible()
+		return true
+	case tea.MouseWheelMsg:
+		switch e.Button {
+		case tea.MouseWheelUp:
+			m.comp.idx = max(0, m.comp.idx-1)
+			return true
+		case tea.MouseWheelDown:
+			m.comp.idx = min(len(m.comp.items)-1, m.comp.idx+1)
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Model) ensureVisible() {
