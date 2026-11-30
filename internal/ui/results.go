@@ -333,27 +333,33 @@ func (v *resultView) json() string {
 	var b strings.Builder
 	b.WriteString("[")
 	for i := range v.rows {
-		r := v.row(i)
 		if i > 0 {
 			b.WriteString(",")
 		}
-		b.WriteString("\n  {")
-		for j, c := range r {
-			if j > 0 {
-				b.WriteString(", ")
-			}
-			k, _ := json.Marshal(v.cols[min(j, len(v.cols)-1)])
-			var val []byte = []byte("null")
-			if c != nil {
-				val, _ = json.Marshal(*c)
-			}
-			b.Write(k)
-			b.WriteString(": ")
-			b.Write(val)
-		}
-		b.WriteString("}")
+		b.WriteString("\n  " + jsonObj(v.cols, v.row(i)))
 	}
 	b.WriteString("\n]\n")
+	return b.String()
+}
+
+// jsonObj 把一列輸出成單行 JSON 物件，欄序照 cols。
+func jsonObj(cols []string, r []db.Value) string {
+	var b strings.Builder
+	b.WriteString("{")
+	for j, c := range r {
+		if j > 0 {
+			b.WriteString(", ")
+		}
+		k, _ := json.Marshal(cols[min(j, len(cols)-1)])
+		val := []byte("null")
+		if c != nil {
+			val, _ = json.Marshal(*c)
+		}
+		b.Write(k)
+		b.WriteString(": ")
+		b.Write(val)
+	}
+	b.WriteString("}")
 	return b.String()
 }
 

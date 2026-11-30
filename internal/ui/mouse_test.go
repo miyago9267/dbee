@@ -23,7 +23,7 @@ func TestToolbarLabels(t *testing.T) {
 		full bool
 	}{{50, false}, {58, false}, {59, true}, {80, true}, {100, true}} {
 		a := sized(t, newApp(t), tc.w, 24)
-		row := strings.Split(a.View().Content, "\n")[0]
+		row := ansi.Strip(strings.Split(a.View().Content, "\n")[0])
 		if got := strings.Contains(row, "Ctrl+R"); got != tc.full {
 			t.Errorf("w=%d 完整標籤=%v，要 %v：%q", tc.w, got, tc.full, row)
 		}
@@ -137,7 +137,7 @@ func TestMultiClickCount(t *testing.T) {
 	clk.add(1000)
 	a, _ = press(a, ex, ey)
 	clk.add(50)
-	m, _ := a.Update(tea.MouseClickMsg{X: ex, Y: ey, Button: tea.MouseRight})
+	m, _ := a.Update(tea.MouseClickMsg{X: 1, Y: 0, Button: tea.MouseRight}) // 工具列：不開選單，只驗證不影響計數
 	a = m.(App)
 	clk.add(50)
 	a, _ = press(a, ex, ey)

@@ -30,6 +30,10 @@ func (a App) View() tea.View {
 			r := a.overlayRect()
 			overlayAt(rows, ob, r.x, r.y)
 		}
+		if a.menu.open {
+			r := menuRect(a.menu, a.w, a.h)
+			overlayAt(rows, a.menu.render(r), r.x, r.y)
+		}
 		s = strings.Join(rows, "\n")
 	}
 	v := tea.NewView(s)

@@ -21,6 +21,8 @@ const (
 	regConfirmNo
 	regConnPickRow
 	regOutside
+	regMenuItem
+	regMenuBox
 )
 
 // region 是一塊可被點擊的矩形；idx 的意義依 kind 而定（按鈕種類、項目索引、窗格）。
@@ -63,6 +65,13 @@ func (a App) regions() []region {
 		return nil
 	}
 	var rs []region
+	if a.menu.open {
+		box := menuRect(a.menu, a.w, a.h)
+		for i := range a.menu.items {
+			rs = append(rs, region{rect{box.x + 1, box.y + 1 + i, box.w - 2, 1}, regMenuItem, i})
+		}
+		return append(rs, region{box, regMenuBox, 0}, region{rect{0, 0, a.w, a.h}, regOutside, 0})
+	}
 	if a.ov.kind != ovNone {
 		box := a.overlayRect()
 		in := box.inner()

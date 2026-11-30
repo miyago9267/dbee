@@ -51,9 +51,10 @@ type App struct {
 	expanded map[string]bool // 展開欄位的資料表；唯讀共用，改動時整份複製
 	cat      *catalog
 
-	ed  editor.Model
-	res resultView
-	ov  overlay
+	ed   editor.Model
+	res  resultView
+	ov   overlay
+	menu menu
 
 	status    string
 	statusErr bool
@@ -67,6 +68,7 @@ type App struct {
 	guard  guard
 	drag   dragState
 	hover  hoverKey
+	reload bool // 右鍵選單觸發的 schema 重載，完成後要更新狀態列
 
 	uiPath               string
 	leftRatio, editRatio float64
@@ -235,14 +237,19 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return a.key(m)
 	case tea.PasteMsg:
-		if a.ov.kind == ovNone && a.focus == paneEditor {
+		if a.ov.kind == ovNone && !a.menu.open && a.focus == paneEditor {
 			var cmd tea.Cmd
 			a.ed, cmd = a.ed.Update(m)
 			return a, cmd
 		}
 	case tea.MouseClickMsg, tea.MouseWheelMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg:
-		if c, ok := m.(tea.MouseClickMsg); ok && c.Button == tea.MouseLeft {
-			return a.press(c)
+		if c, ok := m.(tea.MouseClickMsg); ok {
+			switch c.Button {
+			case tea.MouseLeft:
+				return a.press(c)
+			case tea.MouseRight:
+				return a.rightClick(c.Mouse())
+			}
 		}
 		return a.mouse(m.(tea.MouseMsg))
 	case connectedMsg:
@@ -275,17 +282,21 @@ func (a App) key(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.quit()
 	case "esc":
 		switch {
+		case a.menu.open:
+			a.menu = menu{}
 		case a.ed.CompletionOpen():
 			var cmd tea.Cmd
 			a.ed, cmd = a.ed.Update(m)
 			return a, cmd
 		case a.running:
-			a.cancel()
-			a.setStatus("取消中…", false)
+			a.cancelRun()
 		case a.ov.kind != ovNone:
 			a.ov = overlay{}
 		}
 		return a, nil
+	}
+	if a.menu.open {
+		return a.menuKey(m)
 	}
 	if a.ov.kind != ovNone {
 		return a.overlayKey(m)
@@ -364,6 +375,11 @@ func (a App) key(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return a, nil
+}
+
+func (a *App) cancelRun() {
+	a.cancel()
+	a.setStatus("取消中…", false)
 }
 
 func (a App) copied(s, what string) (tea.Model, tea.Cmd) {
@@ -513,6 +529,14 @@ func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 		a.drag = dragIdle
 		if _, ok := m.(tea.MouseWheelMsg); ok && a.overlayRect().has(mo.X, mo.Y) {
 			a.overlayWheel(mo)
+		}
+		return a, nil
+	}
+	if a.menu.open {
+		if _, ok := m.(tea.MouseMotionMsg); ok && mo.Button == tea.MouseNone {
+			if r, ok := a.hit(mo.X, mo.Y); ok && r.kind == regMenuItem && a.menu.items[r.idx].enabled {
+				a.menu.cur = r.idx
+			}
 		}
 		return a, nil
 	}
@@ -731,6 +755,10 @@ func (a App) schemaLoaded(m schemaMsg) (tea.Model, tea.Cmd) {
 	if m.used != "" {
 		msg = "已切換到 " + m.used
 	}
+	if a.reload {
+		a.reload, msg = false, "已重新載入 schema："+m.sc.Current
+		first = true
+	}
 	if first || m.used != "" {
 		a.setStatus(msg, false)
 	}
@@ -743,7 +771,7 @@ func (a App) openTreeItem() (tea.Model, tea.Cmd) {
 	}
 	it := a.tree[a.treeList.cur]
 	if it.table != "" {
-		return a.start([]string{"SELECT * FROM " + quoteTable(it.table, a.sess.Dialect()) + " LIMIT 100"})
+		return a.previewTable(it.table)
 	}
 	if a.running {
 		a.setStatus("查詢執行中，先按 Esc 取消", true)
@@ -754,6 +782,21 @@ func (a App) openTreeItem() (tea.Model, tea.Cmd) {
 	}
 	a.setStatus("切換到 "+it.db+"…", false)
 	return a, loadSchema(a.sess, it.db)
+}
+
+func (a App) previewTable(t string) (tea.Model, tea.Cmd) {
+	if a.sess == nil {
+		a.setStatus("尚未連線：在左欄的連線上按 Enter", true)
+		return a, nil
+	}
+	return a.start([]string{"SELECT * FROM " + quoteTable(t, a.sess.Dialect()) + " LIMIT 100"})
+}
+
+func quoteIdent(s string, d sqlparse.Dialect) string {
+	if d == sqlparse.Postgres {
+		return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+	}
+	return "`" + strings.ReplaceAll(s, "`", "``") + "`"
 }
 
 func quoteTable(t string, d sqlparse.Dialect) string {
@@ -853,6 +896,9 @@ func (a App) start(stmts []string) (tea.Model, tea.Cmd) {
 
 func (a App) execDone(m execDoneMsg) (tea.Model, tea.Cmd) {
 	a.running, a.cancel = false, nil
+	if a.menu.onRes {
+		a.menu = menu{}
+	}
 	parts := []string{fmt.Sprintf("共跑 %d 句", m.n)}
 	if m.res != nil {
 		if m.res.IsQuery {

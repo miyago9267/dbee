@@ -80,7 +80,7 @@ func (a App) press(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 		n = c.n + 1
 	}
 	a.clicks, a.drag = clickState{key, mo.Button, now, n}, dragIdle
-	before := a.ov.kind
+	before, menuOpen := a.ov.kind, a.menu.open
 	var cmd tea.Cmd
 	changed := false
 	if n < 2 || !a.harmful(r) {
@@ -88,7 +88,7 @@ func (a App) press(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 		model, cmd, changed = a.dispatchPress(r, m, n)
 		a = model.(App)
 	}
-	if changed || a.ov.kind != before {
+	if changed || a.ov.kind != before || a.menu.open != menuOpen {
 		a.guard = guard{mo.X, mo.Y, now.Add(multiClickGap)}
 	}
 	return a, cmd
@@ -108,6 +108,11 @@ func (a App) dispatchPress(r region, m tea.MouseMsg, n int) (App, tea.Cmd, bool)
 			return a, nil, false
 		case tbConn:
 			a.openConns()
+			return a, nil, false
+		case tbCancel:
+			if a.running {
+				a.cancelRun()
+			}
 			return a, nil, false
 		default:
 			return a, nil, false
@@ -169,7 +174,17 @@ func (a App) dispatchPress(r region, m tea.MouseMsg, n int) (App, tea.Cmd, bool)
 		stmts := a.ov.stmts
 		a.ov = overlay{}
 		model, cmd = a.start(stmts)
+	case regMenuItem:
+		var cmd tea.Cmd
+		a, cmd = a.menuRun(r.idx)
+		return a, cmd, false
+	case regMenuBox:
+		return a, nil, false
 	case regConfirmNo, regOutside:
+		if a.menu.open {
+			a.menu = menu{}
+			return a, nil, false
+		}
 		if a.ov.kind == ovConfirm {
 			a.setStatus("已取消執行", false)
 		}
