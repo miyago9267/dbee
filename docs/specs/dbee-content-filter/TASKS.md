@@ -53,13 +53,13 @@ created: 2026-12-01
 
 ### ui
 
-- [ ] **T4 ui：開表預設內容頁、取結構後送第 1 頁、`startID` 調整**
+- [x] **T4 ui：開表預設內容頁、取結構後送第 1 頁、`startID` 調整**
   - 依賴：T1、T2、T3。
   - 檔案：`internal/ui/app.go`（`openTreeItem`、`previewTable`、`startID` 加 `limit` 與是否寫歷史、`execDone` 改比對 `qid` 並截掉第 `pageSize+1` 筆）、`internal/ui/structure.go`（`tableView` 新欄位、`openTable`、`structLoaded` 回來後送頁查詢、快取結構與主鍵）、`internal/ui/menu.go`（「預覽前 100 筆」改名「開啟內容」）。
   - 另含：`CountRows` 接線（開表與頁查詢成功後送出）、`countMsg`、`cid`、`req`（送出但尚未成功的狀態，成功才併回已套用狀態）、「沒有主鍵」提示附加在每次頁查詢完成後的狀態列、「看結構」後按 `d` 的三種結構狀態。
   - 先寫的測試：TESTS.md R1-R5、R9、R11、R13、R14、R36、R38、R39、R41、R42、R26（開表遇到執行中）。
   - 完成：R1-R5、R9、R11、R13、R14、R26（開表）、R36、R38（重設與保留）、R39、R41、R42。
-- [ ] **T5 允許改動的既有測試（先於 T4 的實作完成前列出，隨 T4 修改）**
+- [x] **T5 允許改動的既有測試（先於 T4 的實作完成前列出，隨 T4 修改）**
   - 依賴：T4。
   - 檔案與函式（用 `grep -rn 'LIMIT 100\|預覽前\|enterTable\|pageStruct' internal` 查齊，全部列在這裡；清單外的既有測試一律不准改）：
     - `internal/ui/menu_test.go`：`TestMenuTargets`（標籤字串 `預覽前 100 筆` 改 `開啟內容`）；`TestMenuTableActions`（同標籤，並確認第一項開內容頁、第二項開結構頁；第 302 行 `SELECT `id`, `total` FROM `orders` LIMIT 100` 是編輯區範本，不改）。

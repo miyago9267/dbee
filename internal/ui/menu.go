@@ -163,7 +163,7 @@ func (a App) tableItems(t string) []menuItem {
 	}
 	tmpl := "SELECT " + list + " FROM " + quoteTable(t, d) + " LIMIT 100"
 	return []menuItem{
-		item("預覽前 100 筆", true, func(a App) (App, tea.Cmd) {
+		item("開啟內容", true, func(a App) (App, tea.Cmd) {
 			m, cmd := a.openTable(t, pageContent)
 			return m.(App), cmd
 		}),

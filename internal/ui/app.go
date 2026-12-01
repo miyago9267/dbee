@@ -273,6 +273,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.execDone(m)
 	case structMsg:
 		return a.structLoaded(m)
+	case countMsg:
+		return a.countLoaded(m)
 	}
 	return a, nil
 }
@@ -846,7 +848,7 @@ func (a App) openTreeItem() (tea.Model, tea.Cmd) {
 	}
 	it := a.tree[a.treeList.cur]
 	if it.table != "" {
-		return a.openTable(it.table, pageStruct)
+		return a.openTable(it.table, pageContent)
 	}
 	if a.schema != nil && it.db == a.schema.Current {
 		a.toggleCollapse()
@@ -858,15 +860,6 @@ func (a App) openTreeItem() (tea.Model, tea.Cmd) {
 	}
 	a.setStatus("切換到 "+it.db+"…", false)
 	return a, loadSchema(a.sess, it.db)
-}
-
-// previewTable 跑 SELECT * FROM <表> LIMIT 100；id 是開表編號，結果回來時用來確認仍是同一次開表。
-func (a App) previewTable(t string, id int) (tea.Model, tea.Cmd) {
-	if a.sess == nil {
-		a.setStatus("尚未連線：在左欄的連線上按 Enter", true)
-		return a, nil
-	}
-	return a.startID([]string{"SELECT * FROM " + quoteTable(t, a.sess.Dialect()) + " LIMIT 100"}, id)
 }
 
 func quoteIdent(s string, d sqlparse.Dialect) string {
@@ -924,9 +917,10 @@ func (a App) execute() (tea.Model, tea.Cmd) {
 	return a.start(stmts)
 }
 
-func (a App) start(stmts []string) (tea.Model, tea.Cmd) { return a.startID(stmts, 0) }
+func (a App) start(stmts []string) (tea.Model, tea.Cmd) { return a.startID(stmts, 0, rowLimit) }
 
-func (a App) startID(stmts []string, previewID int) (tea.Model, tea.Cmd) {
+// startID 執行語句；previewID 非 0 表示內容頁的自動查詢（頁查詢編號），不寫歷史；limit 是 Exec 的列數上限。
+func (a App) startID(stmts []string, previewID, limit int) (tea.Model, tea.Cmd) {
 	if a.running {
 		a.setStatus("查詢執行中，Esc 可取消", true)
 		return a, nil
@@ -939,7 +933,7 @@ func (a App) startID(stmts []string, previewID int) (tea.Model, tea.Cmd) {
 		defer cancel()
 		out := execDoneMsg{sess: sess, total: len(stmts), previewID: previewID}
 		for _, q := range stmts {
-			r, err := sess.Exec(ctx, q, rowLimit)
+			r, err := sess.Exec(ctx, q, limit)
 			e := history.Entry{Time: time.Now(), ConnID: c.ID, SQL: q, OK: err == nil}
 			if err != nil {
 				e.Error = db.Sanitize(err.Error(), c)
@@ -956,7 +950,9 @@ func (a App) startID(stmts []string, previewID int) (tea.Model, tea.Cmd) {
 				}
 				out.reset = out.reset || r.SessionReset
 			}
-			history.Append(hp, e)
+			if previewID == 0 {
+				history.Append(hp, e)
+			}
 			if err != nil {
 				break
 			}
@@ -975,10 +971,25 @@ func (a App) startID(stmts []string, previewID int) (tea.Model, tea.Cmd) {
 
 func (a App) execDone(m execDoneMsg) (tea.Model, tea.Cmd) {
 	a.running, a.cancel = false, nil
+	var req *pageReq
+	var cmd tea.Cmd
 	if a.tv != nil {
-		if m.previewID != 0 && m.previewID == a.tv.id {
+		if m.previewID != 0 && m.previewID == a.tv.qid {
 			t := *a.tv
 			t.content = loadDone
+			req, t.req = t.req, nil
+			if req != nil && m.err == nil && m.res != nil {
+				t.where, t.pageNo, t.sortCol, t.sortDir = req.where, max(req.pageNo, 1), req.sortCol, req.sortDir
+				if len(m.res.Rows) > rowLimit {
+					t.hasNext, m.res.Rows = true, m.res.Rows[:rowLimit]
+				} else {
+					t.hasNext = false
+				}
+				if req.recount {
+					t.cid, t.totalSt = a.nextSeq(), totalUnknown
+					cmd = countRows(m.sess, t.cid, t.table, t.where)
+				}
+			}
 			a.tv = &t
 		} else {
 			a.tv = nil
@@ -988,6 +999,9 @@ func (a App) execDone(m execDoneMsg) (tea.Model, tea.Cmd) {
 		a.menu = menu{}
 	}
 	parts := []string{fmt.Sprintf("共跑 %d 句", m.n)}
+	if req != nil {
+		parts[0] = fmt.Sprintf("第 %d 頁", max(req.pageNo, 1))
+	}
 	if m.res != nil {
 		if m.res.IsQuery {
 			a.res.setTable(m.res)
@@ -1018,10 +1032,13 @@ func (a App) execDone(m execDoneMsg) (tea.Model, tea.Cmd) {
 	if m.txFailed {
 		parts = append(parts, "交易已 aborted，請執行 ROLLBACK")
 	}
+	if req != nil && a.tv != nil && a.tv.pkKnown && len(a.tv.pk) == 0 {
+		parts = append(parts, "沒有主鍵，翻頁順序可能不穩定")
+	}
 	a.setStatus(strings.Join(parts, "｜"), m.err != nil)
 	a.res.reveal()
 	if m.wrote && m.sess == a.sess {
-		return a, loadSchema(m.sess, "")
+		return a, tea.Batch(cmd, loadSchema(m.sess, ""))
 	}
-	return a, nil
+	return a, cmd
 }

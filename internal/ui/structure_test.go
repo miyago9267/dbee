@@ -93,27 +93,36 @@ func enterTable(t *testing.T, a App, name string) App {
 	return send(t, a, key("enter"))
 }
 
-func TestEnterOpensStructureTab(t *testing.T) {
+// enterTableStruct 走「看結構」路徑開表：停在結構頁，內容頁第一次切到才載入。
+func enterTableStruct(t *testing.T, a App, name string) App {
+	t.Helper()
+	m, cmd := a.openTable(name, pageStruct)
+	return settle(t, m.(App), cmd)
+}
+
+func TestEnterOpensContentTab(t *testing.T) {
 	a, cs := openApp(t, 0)
 	a.ed.SetValue("keep me")
 	a.setFocus(paneTree)
 	a.treeList.cur = tableIdx(t, a, "st_t")
 	m, cmd := a.Update(key("enter"))
 	a = m.(App)
-	if a.running || a.tv == nil || a.tv.page != pageStruct || a.tv.stLoad != loadBusy || cmd == nil {
-		t.Fatalf("Enter 應開結構頁並載入中：running=%v tv=%+v", a.running, a.tv)
+	if a.running || a.tv == nil || a.tv.page != pageContent || a.tv.stLoad != loadBusy || cmd == nil {
+		t.Fatalf("Enter 應開內容頁並先取結構：running=%v tv=%+v", a.running, a.tv)
 	}
 	if !strings.Contains(a.View().Content, "載入中…") {
 		t.Error("載入中應顯示「載入中…」")
 	}
 	a = settle(t, a, cmd)
+	a.setFocus(paneResult)
+	a = send(t, a, key("s"))
 	v := a.View().Content
 	for _, w := range range3("[ 內容 d ]", "[ 結構 s ]", "欄位 (2)", "索引 (", "外鍵 (0)", "（無）", "name", "VARCHAR", "nm") {
 		if !strings.Contains(strings.ToUpper(v), strings.ToUpper(w)) {
 			t.Errorf("畫面缺少 %q\n%s", w, v)
 		}
 	}
-	if cs.structs.Load() != 1 || cs.execs.Load() != 0 || a.ed.Value() != "keep me" {
+	if cs.structs.Load() != 1 || cs.execs.Load() != 1 || a.ed.Value() != "keep me" {
 		t.Errorf("structs=%d execs=%d editor=%q", cs.structs.Load(), cs.execs.Load(), a.ed.Value())
 	}
 }
@@ -123,7 +132,7 @@ func range3(s ...string) []string { return s }
 func TestTabsSwitchAndCache(t *testing.T) {
 	a, cs := openApp(t, 0)
 	execs := cs.execs.Load()
-	a = enterTable(t, a, "st_t")
+	a = enterTableStruct(t, a, "st_t")
 	a = send(t, a, key("alt+3"))
 	a = send(t, a, key("d"))
 	if cs.execs.Load() != execs+1 || a.tv.page != pageContent || a.tv.content != loadDone || !a.res.isTable() {
@@ -138,7 +147,7 @@ func TestTabsSwitchAndCache(t *testing.T) {
 	if cs.structs.Load() != 1 || cs.execs.Load() != execs+1 {
 		t.Errorf("切回不該重抓：structs=%d execs=%d", cs.structs.Load(), cs.execs.Load())
 	}
-	a = enterTable(t, a, "st_t")
+	a = enterTableStruct(t, a, "st_t")
 	if cs.structs.Load() != 2 || a.tv.content != loadNone || a.tv.page != pageStruct {
 		t.Errorf("重新開表要重抓並重置：structs=%d tv=%+v", cs.structs.Load(), a.tv)
 	}
@@ -164,7 +173,7 @@ func TestSDKeysIdleWithoutTabs(t *testing.T) {
 
 func TestPreviewWhileRunningKeepsPage(t *testing.T) {
 	a, cs := openApp(t, 0)
-	a = enterTable(t, a, "st_t")
+	a = enterTableStruct(t, a, "st_t")
 	a.running = true
 	a = send(t, a, key("alt+3"))
 	a = send(t, a, key("d"))
@@ -198,7 +207,7 @@ func TestOtherResultsClearTabs(t *testing.T) {
 	}
 	// previewID 不符：A 表預覽回來時使用者已開 B 表結構
 	a = enterTable(t, a, "st_t")
-	a = send(t, a, execDoneMsg{sess: a.sess, previewID: a.tv.id + 9, n: 1})
+	a = send(t, a, execDoneMsg{sess: a.sess, previewID: a.tv.qid + 9, n: 1})
 	if a.tv != nil {
 		t.Error("previewID 不符要清除分頁列")
 	}
@@ -227,7 +236,7 @@ func TestSchemaReloadKeepsOrClearsTab(t *testing.T) {
 func TestStructErrorRedAndMasked(t *testing.T) {
 	a, cs := openApp(t, 0)
 	cs.fail = errors.New(`dial root:S3cr3t@tcp(127.0.0.1:1)/testdb refused`)
-	a = enterTable(t, a, "st_t")
+	a = enterTableStruct(t, a, "st_t")
 	v := a.View().Content
 	if !strings.Contains(v, "錯誤：") || strings.Contains(v, "S3cr3t") || strings.Contains(a.status, "S3cr3t") {
 		t.Errorf("錯誤要顯示且遮蔽密碼：%q", v)
@@ -240,7 +249,7 @@ func TestStructErrorRedAndMasked(t *testing.T) {
 func TestProdStructureNoConfirmButPreviewGated(t *testing.T) {
 	a, cs := openApp(t, 1)
 	hist := a.histPath
-	a = enterTable(t, a, "st_t")
+	a = enterTableStruct(t, a, "st_t")
 	if a.ov.kind != ovNone || a.tv == nil || a.tv.stLoad != loadDone || cs.structs.Load() != 1 {
 		t.Fatalf("正式庫開結構不該確認：ov=%v", a.ov.kind)
 	}

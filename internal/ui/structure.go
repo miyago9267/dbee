@@ -28,16 +28,53 @@ const (
 	loadDone
 )
 
-// tableView 是從左欄開啟的一張資料表：結果區上框顯示分頁列的期間存在，id 是開表編號。
-type tableView struct {
-	id      int
-	table   string
-	page    tablePage
-	content loadState
-	stLoad  loadState
-	err     string
-	sv      structView
+type totalState int
+
+const (
+	totalUnknown totalState = iota
+	totalKnown
+	totalFailed
+)
+
+// pageReq 是送出但尚未成功的內容頁狀態：查詢成功才併回 tableView 的已套用狀態。
+// recount 為 true 時（開表、套用或清除篩選）成功後換新 cid 並重算總數。
+type pageReq struct {
+	where   string
+	pageNo  int
+	sortCol string
+	sortDir sortDir
+	recount bool
 }
+
+// tableView 是從左欄開啟的一張資料表：結果區上框顯示分頁列的期間存在。
+// id 是開表編號（structMsg）、qid 是頁查詢編號（execDoneMsg.previewID）、cid 是計數編號（countMsg）。
+// where、pageNo、sortCol／sortDir 是已套用狀態；pageNo 為 0 視同 1；bar 與 barFocus 給輸入列。
+type tableView struct {
+	id, qid, cid int
+	table        string
+	page         tablePage
+	content      loadState
+	stLoad       loadState
+	err          string
+	sv           structView
+
+	where    string
+	bar      string
+	barCur   int
+	barFocus bool
+	pageNo   int
+	sortCol  string
+	sortDir  sortDir
+	total    int64
+	totalSt  totalState
+	hasNext  bool
+	pk       []string
+	pkKnown  bool
+	req      *pageReq
+}
+
+// pageOf 回傳目前頁碼（1 起算）。
+func (t tableView) pageOf() int { return max(t.pageNo, 1) }
 
 type structMsg struct {
 	id  int
@@ -66,15 +103,17 @@ func (a App) openTable(t string, p tablePage) (tea.Model, tea.Cmd) {
 		a.setStatus("查詢執行中，Esc 可取消", true)
 		return a, nil
 	}
-	a.openSeq++
-	tv := &tableView{id: a.openSeq, table: t, page: p}
-	a.tv = tv
+	tv := &tableView{id: a.nextSeq(), qid: a.nextSeq(), cid: a.nextSeq(), table: t, page: p, pageNo: 1, stLoad: loadBusy}
 	if p == pageContent {
 		tv.content = loadBusy
-		return a.previewTable(t, tv.id)
 	}
-	tv.stLoad = loadBusy
+	a.tv = tv
 	return a, loadStructure(a.sess, a.conns[a.active], tv.id, t)
+}
+
+func (a *App) nextSeq() int {
+	a.openSeq++
+	return a.openSeq
 }
 
 // tvSwitch 切換分頁；各頁第一次切到才載入，之後用快取。
@@ -95,8 +134,16 @@ func (a App) tvSwitch(p tablePage) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		t.content = loadBusy
+		if t.stLoad == loadNone {
+			t.stLoad = loadBusy
+			a.tv = &t
+			return a, loadStructure(a.sess, a.conns[a.active], t.id, t.table)
+		}
 		a.tv = &t
-		return a.previewTable(t.table, t.id)
+		if t.stLoad == loadBusy {
+			return a, nil // structMsg 回來後才送頁查詢
+		}
+		return a.startPage(pageReq{pageNo: 1, recount: true})
 	}
 	a.tv = &t
 	return a, nil
@@ -108,12 +155,86 @@ func (a App) structLoaded(m structMsg) (tea.Model, tea.Cmd) {
 	}
 	t := *a.tv
 	t.stLoad = loadDone
+	waiting := t.content == loadBusy && !t.pkKnown
+	t.pkKnown, t.pk = true, nil
 	if m.err != nil {
 		t.err = "錯誤：" + m.err.Error()
 		a.setStatus("取得結構失敗："+m.err.Error(), true)
 	} else {
 		t.sv = newStructView(m.st)
+		if m.st != nil {
+			for _, c := range m.st.Columns {
+				if c.Key == "PRI" {
+					t.pk = append(t.pk, c.Name)
+				}
+			}
+		}
 		a.setStatus("已載入結構："+t.table, false)
+	}
+	a.tv = &t
+	if waiting && !a.running {
+		return a.startPage(pageReq{pageNo: 1, recount: true})
+	}
+	return a, nil
+}
+
+// startPage 以 r 組出內容頁查詢並送出；a.tv 的已套用狀態要等查詢成功才由 execDone 換成 r。
+// 主鍵尚未知、查詢執行中、組句被拒絕時不送出。
+func (a App) startPage(r pageReq) (tea.Model, tea.Cmd) {
+	if a.tv == nil || a.sess == nil {
+		return a, nil
+	}
+	if !a.tv.pkKnown {
+		a.setStatus("結構載入中", true)
+		return a, nil
+	}
+	if a.running {
+		a.setStatus("查詢執行中，Esc 可取消", true)
+		return a, nil
+	}
+	var sort *db.Sort
+	if r.sortCol != "" && r.sortDir != sortNone {
+		sort = &db.Sort{Col: r.sortCol, Desc: r.sortDir == sortDesc}
+	}
+	q, err := db.PageSQL(a.sess.Dialect(), a.tv.table, r.where, a.tv.pk, sort, max(r.pageNo, 1), rowLimit)
+	if err != nil {
+		a.res.setText("錯誤："+err.Error(), true)
+		a.setStatus(err.Error(), true)
+		return a, nil
+	}
+	t := *a.tv
+	t.qid = a.nextSeq()
+	t.req = &r
+	if t.content != loadDone {
+		t.content = loadBusy
+	}
+	a.tv = &t
+	return a.startID([]string{q}, t.qid, rowLimit+1)
+}
+
+// countMsg 是 CountRows 的結果；cid 與 tableView.cid 不符就丟棄。
+type countMsg struct {
+	cid int
+	n   int64
+	err error
+}
+
+func countRows(s db.Session, cid int, table, where string) tea.Cmd {
+	return func() tea.Msg {
+		n, err := s.CountRows(context.Background(), table, where)
+		return countMsg{cid, n, err}
+	}
+}
+
+func (a App) countLoaded(m countMsg) (tea.Model, tea.Cmd) {
+	if a.tv == nil || m.cid != a.tv.cid {
+		return a, nil
+	}
+	t := *a.tv
+	if m.err != nil {
+		t.totalSt = totalFailed
+	} else {
+		t.total, t.totalSt = m.n, totalKnown
 	}
 	a.tv = &t
 	return a, nil

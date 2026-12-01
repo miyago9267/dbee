@@ -62,7 +62,7 @@ func TestColumnRowClickOnlyFocuses(t *testing.T) {
 	}
 }
 
-func TestTableDoubleClickOpensStructureWithoutTouchingEditor(t *testing.T) {
+func TestTableDoubleClickOpensContentWithoutTouchingEditor(t *testing.T) {
 	a := connect(t, newApp(t), 0)
 	a = run(t, a, "CREATE TABLE IF NOT EXISTS mt (id INT PRIMARY KEY)")
 	a, clk := withClock(a)
@@ -84,15 +84,15 @@ func TestTableDoubleClickOpensStructureWithoutTouchingEditor(t *testing.T) {
 	}
 	clk.add(100)
 	a, cmd = press(a, x, y)
-	if cmd == nil || a.running || !a.expanded["mt"] || a.tv == nil || a.tv.page != pageStruct {
-		t.Fatalf("第二下應開結構頁且不再切換展開：running=%v exp=%v", a.running, a.expanded)
+	if cmd == nil || a.running || !a.expanded["mt"] || a.tv == nil || a.tv.page != pageContent {
+		t.Fatalf("第二下應開內容頁且不再切換展開：running=%v exp=%v", a.running, a.expanded)
 	}
 	if a.guard.x != x || a.guard.y != y {
 		t.Error("開表後應立 guard，第三下不再觸發")
 	}
 	a = settle(t, a, cmd)
 	if a.tv == nil || a.tv.stLoad != loadDone || a.tv.err != "" || a.ed.Value() != "keep me" {
-		t.Errorf("結構頁不對 tv=%+v editor=%q status=%q", a.tv, a.ed.Value(), a.status)
+		t.Errorf("開表後狀態不對 tv=%+v editor=%q status=%q", a.tv, a.ed.Value(), a.status)
 	}
 }
 
