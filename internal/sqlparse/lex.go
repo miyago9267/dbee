@@ -9,11 +9,13 @@ type profile struct {
 	dashNeedsSpace bool // -- 後面必須接空白才是註解
 	dollar         bool // $$ / $tag$ 字串
 	nested         bool // /* */ 可巢狀
+	crEnds         bool // \r 也結束行註解（PostgreSQL；MySQL 只認 \n）
+	execComment    bool // /*! 與 /*+ 內是程式碼（MySQL）；PostgreSQL 當一般註解
 }
 
 var (
-	mysqlProfile = profile{hash: true, backslash: true, dashNeedsSpace: true}
-	pgProfile    = profile{dollar: true, nested: true}
+	mysqlProfile = profile{hash: true, backslash: true, dashNeedsSpace: true, execComment: true}
+	pgProfile    = profile{dollar: true, nested: true, crEnds: true}
 )
 
 func profileOf(d Dialect) profile {
@@ -46,8 +48,14 @@ func (p profile) lex(s string, i int) (end int, k kind, terminated bool) {
 	switch {
 	case strings.HasPrefix(rest, "--") && (!p.dashNeedsSpace || len(rest) == 2 || rest[2] <= ' '),
 		p.hash && rest[0] == '#':
-		if n := strings.IndexByte(rest, '\n'); n >= 0 {
-			return i + n, comment, true
+		end := strings.IndexByte(rest, '\n')
+		if p.crEnds {
+			if n := strings.IndexByte(rest, '\r'); n >= 0 && (end < 0 || n < end) {
+				end = n
+			}
+		}
+		if end >= 0 {
+			return i + end, comment, true
 		}
 		return len(s), comment, true
 	case strings.HasPrefix(rest, "/*"):
@@ -101,14 +109,14 @@ func (p profile) lex(s string, i int) (end int, k kind, terminated bool) {
 }
 
 // words 回傳 stmt 在註解與字串之外的記號：大寫的識別字／關鍵字，以及 "("、")"、";"。
-// /*! 與 /*+ 內的內容視為程式碼。ok 為 false 表示有未關閉的註解或字串。
+// MySQL 的 /*! 與 /*+ 內的內容視為程式碼，PostgreSQL 則當一般註解。ok 為 false 表示有未關閉的註解或字串。
 func words(stmt string, p profile) (toks []string, ok bool) {
 	for i := 0; i < len(stmt); {
-		if strings.HasPrefix(stmt[i:], "/*!") || strings.HasPrefix(stmt[i:], "/*+") {
+		if p.execComment && (strings.HasPrefix(stmt[i:], "/*!") || strings.HasPrefix(stmt[i:], "/*+")) {
 			i += 3
 			continue
 		}
-		if strings.HasPrefix(stmt[i:], "*/") {
+		if p.execComment && strings.HasPrefix(stmt[i:], "*/") {
 			i += 2
 			continue
 		}

@@ -1,6 +1,7 @@
 package sqlparse
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -265,5 +266,39 @@ func TestCursorable(t *testing.T) {
 		if got := Cursorable(tt.sql, Postgres); got != tt.want {
 			t.Errorf("Cursorable(%q) = %v, want %v", tt.sql, got, tt.want)
 		}
+	}
+}
+
+func TestIsReadOnlyCommentLexing(t *testing.T) {
+	wrap := func(cond string) string { return "SELECT * FROM t WHERE (\n" + cond + "\n) ORDER BY id LIMIT 1" }
+	bad := []struct{ name, stmt string }{
+		{"exec comment hides quote", wrap("1=1 /*! ' */ ) ; %[1]s TABLE other; SELECT 1 AS id WHERE (true -- '")},
+		{"pg nested comment hides quote", wrap("1=1 /* a /* ' */ b */ ) ; %[1]s TABLE other; SELECT 1 AS id WHERE (true -- '")},
+		{"pg cr ends line comment", wrap("1=1 -- x\r) ; %[1]s TABLE t; --")},
+		{"mysql cr counterexample", "SELECT 1 -- \r' \n INTO OUTFILE '/tmp/x' -- '"},
+	}
+	for _, c := range bad {
+		stmt := fmt.Sprintf(c.stmt, "DROP")
+		if IsReadOnly(stmt) {
+			t.Errorf("%s: 應判為非唯讀：%q", c.name, stmt)
+		}
+	}
+	if !IsReadOnly(wrap("name = 'a;b' -- x")) {
+		t.Error("行註解在換行結束，後面的 ORDER BY 與 LIMIT 仍在，應為唯讀")
+	}
+}
+
+func TestPgLineCommentEndsAtCR(t *testing.T) {
+	toks, ok := words("SELECT 1 -- a\rFROM t", pgProfile)
+	if !ok || len(toks) != 4 || toks[2] != "FROM" {
+		t.Errorf("PG 的 \\r 應結束行註解：%v %v", toks, ok)
+	}
+	toks, _ = words("SELECT 1 -- a\rFROM t", mysqlProfile)
+	if len(toks) != 2 {
+		t.Errorf("MySQL 只在 \\n 結束行註解：%v", toks)
+	}
+	toks, _ = words("SELECT /*! 1 */ 2", pgProfile)
+	if len(toks) != 2 {
+		t.Errorf("PG 的 /*! 是一般註解：%v", toks)
 	}
 }
