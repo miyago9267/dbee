@@ -70,6 +70,9 @@ type Session interface {
 	// 查詢執行中也能呼叫；固定唯讀查詢，名稱以參數綁定，整體逾時 10 秒。
 	// MySQL 以目前資料庫為範圍；PostgreSQL 的 table 可寫成 schema.table，無點號時為 public。
 	Structure(ctx context.Context, table string) (*TableStructure, error)
+	// CountRows 回傳 table 在條件 cond（WHERE 後面的文字，可為空）下的筆數。走連線池、不取 session 鎖、逾時 10 秒；
+	// 整句送出前須通過唯讀檢查。
+	CountRows(ctx context.Context, table, cond string) (int64, error)
 	Close() error
 }
 

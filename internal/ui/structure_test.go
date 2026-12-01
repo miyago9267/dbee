@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -20,6 +21,18 @@ type countSess struct {
 	db.Session
 	structs, execs atomic.Int32
 	fail           error
+
+	mu     sync.Mutex
+	sqls   []string
+	limits []int
+	counts []string
+}
+
+func (c *countSess) CountRows(ctx context.Context, table, where string) (int64, error) {
+	c.mu.Lock()
+	c.counts = append(c.counts, table+"|"+where)
+	c.mu.Unlock()
+	return c.Session.CountRows(ctx, table, where)
 }
 
 func (c *countSess) Structure(ctx context.Context, t string) (*db.TableStructure, error) {
@@ -32,6 +45,10 @@ func (c *countSess) Structure(ctx context.Context, t string) (*db.TableStructure
 
 func (c *countSess) Exec(ctx context.Context, q string, limit int) (*db.Result, error) {
 	c.execs.Add(1)
+	c.mu.Lock()
+	c.sqls = append(c.sqls, q)
+	c.limits = append(c.limits, limit)
+	c.mu.Unlock()
 	return c.Session.Exec(ctx, q, limit)
 }
 
