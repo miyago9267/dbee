@@ -182,6 +182,17 @@ func seed(driver, dsn string) error {
 		}
 		stmts = append(stmts, "INSERT INTO orders VALUES "+strings.Join(vals, ","))
 	}
+	// 分頁邊界表：剛好一頁、多一筆、多頁
+	for _, n := range []int{1000, 1001, 2500} {
+		stmts = append(stmts, fmt.Sprintf(`CREATE TABLE rows_%d (id INT PRIMARY KEY, label VARCHAR(50))`, n))
+		for start := 1; start <= n; start += batch {
+			var vals []string
+			for i := start; i < start+batch && i <= n; i++ {
+				vals = append(vals, fmt.Sprintf(`(%d, 'row %d')`, i, i))
+			}
+			stmts = append(stmts, fmt.Sprintf("INSERT INTO rows_%d VALUES %s", n, strings.Join(vals, ",")))
+		}
+	}
 	// 索引與外鍵放在灌資料之後，手動驗收表結構的三段內容用（複合索引、唯一索引、外鍵含 ON DELETE）
 	if driver == "mysql" {
 		// go-mysql-server 不把主鍵當成外鍵可用的索引，要另建
