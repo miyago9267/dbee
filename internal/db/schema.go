@@ -105,6 +105,7 @@ func (s *session) UseDatabase(ctx context.Context, name string) error {
 			return s.finish(ctx, err)
 		}
 		s.curDB = name
+		s.publish()
 		return nil
 	}
 	oldDB, oldConn, oldURL := s.db, s.conn, s.c.URL
@@ -122,6 +123,7 @@ func (s *session) UseDatabase(ctx context.Context, name string) error {
 		s.db, s.conn, s.c.URL = oldDB, oldConn, oldURL
 		return err
 	}
+	s.publish()
 	oldConn.Close()
 	oldDB.Close()
 	return nil

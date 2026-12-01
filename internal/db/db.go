@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -65,6 +66,10 @@ type Session interface {
 	UseDatabase(ctx context.Context, name string) error
 	// Dialect 回傳此連線的 SQL 方言。
 	Dialect() sqlparse.Dialect
+	// Structure 取得資料表的欄位、索引與外鍵。走連線池的另一條連線、不取 session 鎖，
+	// 查詢執行中也能呼叫；固定唯讀查詢，名稱以參數綁定，整體逾時 10 秒。
+	// MySQL 以目前資料庫為範圍；PostgreSQL 的 table 可寫成 schema.table，無點號時為 public。
+	Structure(ctx context.Context, table string) (*TableStructure, error)
 	Close() error
 }
 
@@ -76,6 +81,7 @@ type session struct {
 	conn   *sql.Conn
 	connID int64  // MySQL CONNECTION_ID() 或 PostgreSQL pg_backend_pid()，取消時用來中止查詢
 	curDB  string // MySQL 目前資料庫，重連後恢復
+	ref    atomic.Pointer[poolRef]
 }
 
 // Open 依 c.Type 開啟連線並回傳 Session。
@@ -99,6 +105,7 @@ func Open(ctx context.Context, c config.Connection) (Session, error) {
 		}
 		return nil, s.wrap(err)
 	}
+	s.publish()
 	return s, nil
 }
 

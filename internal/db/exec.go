@@ -261,6 +261,7 @@ func (s *session) reconnect() error {
 		}
 	}
 	s.curDB = prev
+	s.publish()
 	return nil
 }
 
@@ -268,6 +269,7 @@ func (s *session) refreshCurDB(ctx context.Context) {
 	var cur sql.NullString
 	if s.conn.QueryRowContext(ctx, "SELECT DATABASE()").Scan(&cur) == nil {
 		s.curDB = cur.String
+		s.publish()
 	}
 }
 

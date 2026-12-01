@@ -15,9 +15,10 @@ created: 2026-12-01
 
 ## Phase 2: db 與資料庫收合
 
-> Status: pending
+> Status: in progress
 
 - 對應 TASKS：T1、T2。
+- 2026-12-01：T1 完成（`Session.Structure`、`poolRef` 快照、MySQL 與 PostgreSQL 整合測試、種子補索引與外鍵）。T2 未開始。
 
 ## Phase 3: 結果區分頁與結構頁
 

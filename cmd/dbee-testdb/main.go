@@ -182,6 +182,19 @@ func seed(driver, dsn string) error {
 		}
 		stmts = append(stmts, "INSERT INTO orders VALUES "+strings.Join(vals, ","))
 	}
+	// 索引與外鍵放在灌資料之後，手動驗收表結構的三段內容用（複合索引、唯一索引、外鍵含 ON DELETE）
+	if driver == "mysql" {
+		// go-mysql-server 不把主鍵當成外鍵可用的索引，要另建
+		stmts = append(stmts, `CREATE INDEX idx_hotel_id ON hotel (id)`, `CREATE INDEX idx_room_id ON hotel_room (id)`)
+	}
+	stmts = append(stmts,
+		`CREATE UNIQUE INDEX uq_hotel_name_city ON hotel (name, city)`,
+		`CREATE INDEX idx_hotel_city_stars ON hotel (city, stars)`,
+		`CREATE UNIQUE INDEX uq_room_hotel_name ON hotel_room (hotel_id, name)`,
+		`ALTER TABLE hotel_room ADD CONSTRAINT fk_room_hotel FOREIGN KEY (hotel_id) REFERENCES hotel (id) ON DELETE CASCADE`,
+		`CREATE INDEX idx_orders_hotel_status ON orders (hotel_id, status)`,
+		`ALTER TABLE orders ADD CONSTRAINT fk_orders_hotel FOREIGN KEY (hotel_id) REFERENCES hotel (id) ON DELETE CASCADE ON UPDATE RESTRICT`,
+		`ALTER TABLE orders ADD CONSTRAINT fk_orders_room FOREIGN KEY (room_id) REFERENCES hotel_room (id) ON DELETE RESTRICT`)
 	for _, s := range stmts {
 		if _, err := d.Exec(s); err != nil {
 			return fmt.Errorf("%.60s…: %w", s, err)

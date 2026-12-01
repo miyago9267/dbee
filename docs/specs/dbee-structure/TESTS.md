@@ -43,13 +43,13 @@ created: 2026-12-01
 | R21 | (a) | When 按 Enter 或雙擊儲存格, `a.ov.kind` shall 是 `ovCell` 且內容為該格完整值 | [ ] |
 | R22 | (a) | When 單擊結構頁表頭, 排序狀態 shall 不存在且選取不變；右鍵 shall 只聚焦、`a.menu.open` 為 false | [ ] |
 | R23 | (a) | When 單擊結構頁儲存格, 游標 shall 在該格且 `a.focus` 是結果區 | [ ] |
-| R24 | (i) | The `Session.Structure` shall 存在並回傳 `*TableStructure`（MySQL 與 PostgreSQL 皆通過） | [ ] |
-| R25 | (i) | While 另一條連線的 `SELECT SLEEP(3)`／`pg_sleep(3)` 執行中, `Structure` shall 在 1 秒內回傳 | [ ] |
-| R26 | (i) | When 查詢超過逾時值（測試縮短）, `Structure` shall 回傳含「逾時」的錯誤；預設逾時常數 shall 為 10 秒 | [ ] |
-| R27 | (i)+審查 | When 表名含引號與分號（如 `a'; DROP TABLE x;--`）, `Structure` shall 回「找不到資料表」且 x 表仍在；`structure.go` 沒有拼接表名的 SQL | [ ] |
-| R28 | (i) | When 連線失敗或查詢失敗, 錯誤字串 shall 不含密碼與 URL | [ ] |
-| R29 | (i) | MySQL `USE other` 之後 `Structure("t")` shall 查 other 庫；PostgreSQL `s1.t` shall 查 schema s1，`t` shall 查 public | [ ] |
-| R30 | (i) | When 表不存在, `Structure` shall 回傳含表名的錯誤、結構為 nil | [ ] |
+| R24 | (i) | The `Session.Structure` shall 存在並回傳 `*TableStructure`（MySQL 與 PostgreSQL 皆通過） | [x] |
+| R25 | (i) | While 另一條連線的 `SELECT SLEEP(3)`／`pg_sleep(3)` 執行中, `Structure` shall 在 1 秒內回傳 | [x] |
+| R26 | (i) | When 查詢超過逾時值（測試縮短）, `Structure` shall 回傳含「逾時」的錯誤；預設逾時常數 shall 為 10 秒 | [x] |
+| R27 | (i)+審查 | When 表名含引號與分號（如 `a'; DROP TABLE x;--`）, `Structure` shall 回「找不到資料表」且 x 表仍在；`structure.go` 沒有拼接表名的 SQL | [x] |
+| R28 | (i) | When 連線失敗或查詢失敗, 錯誤字串 shall 不含密碼與 URL | [x] |
+| R29 | (i) | MySQL `USE other` 之後 `Structure("t")` shall 查 other 庫；PostgreSQL `s1.t` shall 查 schema s1，`t` shall 查 public | [x] |
+| R30 | (i) | When 表不存在, `Structure` shall 回傳含表名的錯誤、結構為 nil | [x] |
 | R31 | (a) | While 抓取中, 結構頁 shall 含「載入中…」；`structMsg` 的 id 不等於 `tv.id` shall 被丟棄；錯誤 shall 以紅字顯示且不含密碼 | [ ] |
 | R32 | (a) | When 正式庫連線開結構頁, `a.ov.kind` shall 不是 `ovConfirm` 且歷史檔不新增記錄 | [ ] |
 | R33 | (a)+(b) | When 使用中資料庫列單擊或 Enter, 其下資料表列 shall 消失／重現且無 `loadSchema` cmd | [ ] |

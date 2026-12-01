@@ -20,10 +20,11 @@ created: 2026-12-01
 
 ## 實作步驟
 
-- [ ] **T1 db：`Structure`**
+- [x] **T1 db：`Structure`**
   - 檔案：`internal/db/db.go`（介面、型別、`poolRef`）、新增 `internal/db/structure.go`、`integration_test.go`、`db_test.go`；ui 測試用的假 Session 補方法。
   - 先寫的測試：整合測試（go-mysql-server、embedded-postgres）建一張有複合主鍵、唯一索引、複合索引、外鍵（含 ON DELETE CASCADE）、預設值、註解的表；斷言三段內容與方言差異；`Structure` 在另一條連線的長查詢（`SELECT SLEEP`／`pg_sleep`）執行中仍能回傳；10 秒逾時（以可注入的逾時值縮短）；錯誤訊息不含密碼；表不存在的錯誤；PostgreSQL 非 public schema 與 `public` 表；MySQL 切 `USE` 後以目前資料庫為範圍；`UseDatabase` 之後（PostgreSQL 換 pool）仍可呼叫；未選資料庫的錯誤。
   - 完成：R24-R30、R32（db 部分）。
+  - 實作備註：測試在新增的 `internal/db/structure_test.go`；`make testdb` 種子補了複合索引、唯一索引與外鍵（`cmd/dbee-testdb/main.go`）。go-mysql-server 的 `information_schema.statistics` 不含 PRIMARY 且會替外鍵多建索引，主鍵索引與索引總數的斷言只在 PostgreSQL 做。
 - [ ] **T2 ui：資料庫收合**
   - 檔案：`internal/ui/tree.go`（`treeRows`、`rowOf`、`totalRows` 略過隱藏列）、`app.go`（`treeCollapsed`、鍵盤 Up／Down 跳過、`openTreeItem`、schemaLoaded／connected 重設）、`click.go`（使用中資料庫列單擊）、`view.go`（符號）、`hit.go`；測試在 `tree_test.go`、`mouse_test.go`。
   - 先寫的測試：Enter 與單擊切換；收合時游標移到資料庫列；Up／Down 跳過；`regions()` 與 `View()` 一致；多擊第二下不切換；非使用中的庫行為不變（`TestDBRowClickSwitchesOnce`）；schema 重載保留／切庫重設；符號；`rowOf` 與滾動 clamp 在收合時正確（沿用 mouse R54 的測試風格）。
