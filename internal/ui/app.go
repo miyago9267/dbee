@@ -40,17 +40,20 @@ type App struct {
 	w, h  int
 	focus pane
 
-	conns    []config.Connection
-	connList list
-	active   int
-	connSeq  int
-	connWait bool
-	sess     db.Session
-	schema   *db.Schema
-	tree     []treeItem
-	treeList list
-	expanded map[string]bool // 展開欄位的資料表；唯讀共用，改動時整份複製
-	cat      *catalog
+	conns         []config.Connection
+	connList      list
+	active        int
+	connSeq       int
+	connWait      bool
+	sess          db.Session
+	schema        *db.Schema
+	tree          []treeItem
+	treeList      list
+	expanded      map[string]bool // 展開欄位的資料表；唯讀共用，改動時整份複製
+	treeCollapsed bool            // 使用中資料庫收合：隱藏它底下的資料表與欄位列；只放記憶體
+	tv            *tableView      // 從左欄開表的分頁狀態；nil 表示一般結果畫面。改動時複製一份
+	openSeq       int
+	cat           *catalog
 
 	ed   editor.Model
 	res  resultView
@@ -107,14 +110,15 @@ type schemaMsg struct {
 }
 
 type execDoneMsg struct {
-	sess     db.Session
-	n, total int
-	res      *db.Result
-	err      error
-	wrote    bool
-	reset    bool
-	stopped  bool
-	txFailed bool
+	sess      db.Session
+	previewID int // 開表預覽的開表編號；0 表示一般執行
+	n, total  int
+	res       *db.Result
+	err       error
+	wrote     bool
+	reset     bool
+	stopped   bool
+	txFailed  bool
 }
 
 // New 建立 App：讀連線檔（不存在時從 nvim-dbee 匯入）並還原編輯區。
@@ -214,6 +218,11 @@ func (a *App) resize() {
 	if a.res.isTable() {
 		a.res.clamp()
 	}
+	if a.tv != nil {
+		t := *a.tv
+		t.sv.fix(l.res.w-2, l.res.h-2)
+		a.tv = &t
+	}
 	a.connList.fix(l.conns.h - 2)
 	a.treeFix()
 }
@@ -262,6 +271,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.schemaLoaded(m)
 	case execDoneMsg:
 		return a.execDone(m)
+	case structMsg:
+		return a.structLoaded(m)
 	}
 	return a, nil
 }
@@ -350,12 +361,33 @@ func (a App) key(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case paneTree:
 		switch s {
 		case "up", "down":
-			a.treeList.cur = min(max(a.treeList.cur+map[string]int{"up": -1, "down": 1}[s], 0), max(len(a.tree)-1, 0))
+			d := map[string]int{"up": -1, "down": 1}[s]
+			c := a.treeList.cur + d
+			for c >= 0 && c < len(a.tree) && a.hidden(c) {
+				c += d
+			}
+			if c >= 0 && c < len(a.tree) {
+				a.treeList.cur = c
+			}
 			a.treeFix()
 		case "enter":
 			return a.openTreeItem()
 		}
 	case paneResult:
+		if a.tv != nil {
+			switch s {
+			case "s":
+				return a.tvSwitch(pageStruct)
+			case "d":
+				return a.tvSwitch(pageContent)
+			}
+			if a.structShown() {
+				return a.structKey(s)
+			}
+			if a.gridIdle() {
+				return a, nil
+			}
+		}
 		if a.res.key(s) {
 			return a, nil
 		}
@@ -592,6 +624,20 @@ func (a App) mouse(m tea.MouseMsg) (tea.Model, tea.Cmd) {
 		case paneEditor:
 			return a.toEditor(m, l)
 		case paneResult:
+			if isWheel && a.tv != nil && a.gridIdle() {
+				break
+			}
+			if isWheel && a.structShown() {
+				w, h := a.tvGrid()
+				t := *a.tv
+				if dx := wheelH(mo); dx == 0 {
+					t.sv.scroll(wheelDelta(mo), 0, w, h)
+				} else {
+					t.sv.scroll(0, dx, w, h)
+				}
+				a.tv = &t
+				break
+			}
 			if isWheel {
 				dx := wheelH(mo)
 				if dx == 0 {
@@ -720,6 +766,7 @@ func (a App) connected(m connectedMsg) (tea.Model, tea.Cmd) {
 		a.sess.Close()
 	}
 	a.sess, a.active, a.schema, a.tree, a.expanded = m.sess, m.idx, nil, nil, nil
+	a.tv, a.treeCollapsed = nil, false
 	a.cat.set(nil, m.sess.Dialect())
 	a.ed.SetDialect(m.sess.Dialect())
 	a.setStatus("已連線："+a.conns[m.idx].Name+"，載入 schema…", false)
@@ -751,6 +798,14 @@ func (a App) schemaLoaded(m schemaMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 	first := a.schema == nil
+	if first || m.used != "" || a.schema.Current != m.sc.Current {
+		a.treeCollapsed = false
+	}
+	if a.tv != nil {
+		if _, ok := m.sc.Tables[a.tv.table]; !ok || m.used != "" || first || a.schema.Current != m.sc.Current {
+			a.tv = nil
+		}
+	}
 	a.schema = m.sc
 	a.cat.set(m.sc, a.sess.Dialect())
 	a.tree = a.tree[:0]
@@ -791,25 +846,27 @@ func (a App) openTreeItem() (tea.Model, tea.Cmd) {
 	}
 	it := a.tree[a.treeList.cur]
 	if it.table != "" {
-		return a.previewTable(it.table)
+		return a.openTable(it.table, pageStruct)
+	}
+	if a.schema != nil && it.db == a.schema.Current {
+		a.toggleCollapse()
+		return a, nil
 	}
 	if a.running {
 		a.setStatus("查詢執行中，先按 Esc 取消", true)
-		return a, nil
-	}
-	if a.schema != nil && it.db == a.schema.Current {
 		return a, nil
 	}
 	a.setStatus("切換到 "+it.db+"…", false)
 	return a, loadSchema(a.sess, it.db)
 }
 
-func (a App) previewTable(t string) (tea.Model, tea.Cmd) {
+// previewTable 跑 SELECT * FROM <表> LIMIT 100；id 是開表編號，結果回來時用來確認仍是同一次開表。
+func (a App) previewTable(t string, id int) (tea.Model, tea.Cmd) {
 	if a.sess == nil {
 		a.setStatus("尚未連線：在左欄的連線上按 Enter", true)
 		return a, nil
 	}
-	return a.start([]string{"SELECT * FROM " + quoteTable(t, a.sess.Dialect()) + " LIMIT 100"})
+	return a.startID([]string{"SELECT * FROM " + quoteTable(t, a.sess.Dialect()) + " LIMIT 100"}, id)
 }
 
 func quoteIdent(s string, d sqlparse.Dialect) string {
@@ -867,7 +924,9 @@ func (a App) execute() (tea.Model, tea.Cmd) {
 	return a.start(stmts)
 }
 
-func (a App) start(stmts []string) (tea.Model, tea.Cmd) {
+func (a App) start(stmts []string) (tea.Model, tea.Cmd) { return a.startID(stmts, 0) }
+
+func (a App) startID(stmts []string, previewID int) (tea.Model, tea.Cmd) {
 	if a.running {
 		a.setStatus("查詢執行中，Esc 可取消", true)
 		return a, nil
@@ -878,7 +937,7 @@ func (a App) start(stmts []string) (tea.Model, tea.Cmd) {
 	sess, c, hp := a.sess, a.conns[a.active], a.histPath
 	return a, func() tea.Msg {
 		defer cancel()
-		out := execDoneMsg{sess: sess, total: len(stmts)}
+		out := execDoneMsg{sess: sess, total: len(stmts), previewID: previewID}
 		for _, q := range stmts {
 			r, err := sess.Exec(ctx, q, rowLimit)
 			e := history.Entry{Time: time.Now(), ConnID: c.ID, SQL: q, OK: err == nil}
@@ -916,6 +975,15 @@ func (a App) start(stmts []string) (tea.Model, tea.Cmd) {
 
 func (a App) execDone(m execDoneMsg) (tea.Model, tea.Cmd) {
 	a.running, a.cancel = false, nil
+	if a.tv != nil {
+		if m.previewID != 0 && m.previewID == a.tv.id {
+			t := *a.tv
+			t.content = loadDone
+			a.tv = &t
+		} else {
+			a.tv = nil
+		}
+	}
 	if a.menu.onRes {
 		a.menu = menu{}
 	}

@@ -113,6 +113,9 @@ func (a App) rightClick(mo tea.Mouse) (tea.Model, tea.Cmd) {
 		}
 	case regResGrid:
 		a.setFocus(paneResult)
+		if a.tv != nil && (a.tv.page == pageStruct || a.gridIdle()) {
+			break
+		}
 		row, col, head, ok := a.res.at(mo.X-r.r.x, mo.Y-r.r.y)
 		if !ok {
 			break
@@ -161,7 +164,11 @@ func (a App) tableItems(t string) []menuItem {
 	tmpl := "SELECT " + list + " FROM " + quoteTable(t, d) + " LIMIT 100"
 	return []menuItem{
 		item("預覽前 100 筆", true, func(a App) (App, tea.Cmd) {
-			m, cmd := a.previewTable(t)
+			m, cmd := a.openTable(t, pageContent)
+			return m.(App), cmd
+		}),
+		item("看結構", true, func(a App) (App, tea.Cmd) {
+			m, cmd := a.openTable(t, pageStruct)
 			return m.(App), cmd
 		}),
 		copyItem("複製表名", t, "表名"),

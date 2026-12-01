@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -61,7 +62,7 @@ func TestColumnRowClickOnlyFocuses(t *testing.T) {
 	}
 }
 
-func TestTableDoubleClickPreviewsWithoutTouchingEditor(t *testing.T) {
+func TestTableDoubleClickOpensStructureWithoutTouchingEditor(t *testing.T) {
 	a := connect(t, newApp(t), 0)
 	a = run(t, a, "CREATE TABLE IF NOT EXISTS mt (id INT PRIMARY KEY)")
 	a, clk := withClock(a)
@@ -83,18 +84,15 @@ func TestTableDoubleClickPreviewsWithoutTouchingEditor(t *testing.T) {
 	}
 	clk.add(100)
 	a, cmd = press(a, x, y)
-	if cmd == nil || !a.running || !a.expanded["mt"] {
-		t.Fatalf("第二下應預覽且不再切換展開：running=%v exp=%v", a.running, a.expanded)
+	if cmd == nil || a.running || !a.expanded["mt"] || a.tv == nil || a.tv.page != pageStruct {
+		t.Fatalf("第二下應開結構頁且不再切換展開：running=%v exp=%v", a.running, a.expanded)
 	}
 	if a.guard.x != x || a.guard.y != y {
-		t.Error("預覽開始後應立 guard，第三下不再觸發")
+		t.Error("開表後應立 guard，第三下不再觸發")
 	}
 	a = settle(t, a, cmd)
-	if !a.res.isTable() || a.res.cols[0] != "id" || a.ed.Value() != "keep me" {
-		t.Errorf("預覽結果不對 cols=%v editor=%q status=%q", a.res.cols, a.ed.Value(), a.status)
-	}
-	if !strings.Contains(a.status, "共跑 1 句") {
-		t.Errorf("status=%q", a.status)
+	if a.tv == nil || a.tv.stLoad != loadDone || a.tv.err != "" || a.ed.Value() != "keep me" {
+		t.Errorf("結構頁不對 tv=%+v editor=%q status=%q", a.tv, a.ed.Value(), a.status)
 	}
 }
 
@@ -213,5 +211,118 @@ func TestNoExpandedMatchesV01Scrolling(t *testing.T) {
 		if a.treeList != l {
 			t.Fatalf("上移第 %d 步 %+v 與 v0.1 的 %+v 不同", i, a.treeList, l)
 		}
+	}
+}
+
+// collapseApp 連線後換上假的樹：目前資料庫 x 底下有 orders、users，後面還有資料庫 y。
+func collapseApp(t *testing.T) (App, *fakeClock) {
+	a, clk := withClock(connect(t, sized(t, newApp(t), 100, 30), 0))
+	a.schema = &db.Schema{Current: "x", Databases: []string{"x", "y"}, Tables: map[string][]string{"orders": {"id", "total"}, "users": {"id"}}}
+	a.tree = []treeItem{{db: "x"}, {db: "x", table: "orders"}, {db: "x", table: "users"}, {db: "y"}}
+	a.treeList = list{}
+	return a, clk
+}
+
+func TestActiveDBRowClickCollapses(t *testing.T) {
+	a, clk := collapseApp(t)
+	a.expanded = map[string]bool{"orders": true}
+	l := mustLayout(a)
+	x, y := l.tree.x+3, l.tree.y+1
+	clk.add(1000)
+	a, cmd := press(a, x, y)
+	if cmd != nil || !a.treeCollapsed || len(a.treeRows()) != 2 || a.totalRows() != 2 {
+		t.Fatalf("單擊使用中資料庫應收合且不重載：cmd=%v rows=%v", cmd != nil, a.treeRows())
+	}
+	if !strings.Contains(textAt(a, l.tree.x, y, 6), "+ x") || strings.Contains(strings.Join(screen(a), "\n"), "orders") {
+		t.Errorf("收合的符號與畫面：%q", textAt(a, l.tree.x, y, 6))
+	}
+	if !a.expanded["orders"] {
+		t.Error("收合不改動展開欄位的狀態")
+	}
+	clk.add(100)
+	if b, _ := press(a, x, y); !b.treeCollapsed {
+		t.Error("連點第二下不該再切換")
+	}
+	clk.add(1000)
+	a, _ = press(a, x, y)
+	if a.treeCollapsed || a.totalRows() != 6 || !strings.Contains(textAt(a, l.tree.x, y, 6), "- x") {
+		t.Errorf("再單擊要展開：rows=%d", a.totalRows())
+	}
+}
+
+func TestCollapseKeyboardAndCursor(t *testing.T) {
+	a, _ := collapseApp(t)
+	a.setFocus(paneTree)
+	a.treeList.cur = 2 // users
+	a.toggleCollapse()
+	if a.treeList.cur != 0 {
+		t.Errorf("游標在被藏起的列時要移到資料庫列：%d", a.treeList.cur)
+	}
+	a = send(t, a, key("down"))
+	if a.treeList.cur != 3 {
+		t.Errorf("Down 要跳過被藏起的列：%d", a.treeList.cur)
+	}
+	a = send(t, a, key("up"))
+	if a.treeList.cur != 0 {
+		t.Errorf("Up 要跳過被藏起的列：%d", a.treeList.cur)
+	}
+	a = send(t, a, key("enter"))
+	if a.treeCollapsed || a.status == "切換到 x…" {
+		t.Error("Enter 使用中資料庫列要展開，不切換資料庫")
+	}
+	a = send(t, a, key("down"))
+	if a.treeList.cur != 1 {
+		t.Errorf("展開後 Down 回到資料表：%d", a.treeList.cur)
+	}
+}
+
+func TestNonActiveDBStillSwitchesAndResets(t *testing.T) {
+	a, _ := collapseApp(t)
+	a.treeCollapsed = true
+	a.setFocus(paneTree)
+	a.treeList.cur = 3
+	a, cmd := func() (App, tea.Cmd) { m, c := a.Update(key("enter")); return m.(App), c }()
+	if cmd == nil || !strings.Contains(a.status, "切換到 y") {
+		t.Fatalf("非使用中資料庫仍要切換：status=%q", a.status)
+	}
+	sc := &db.Schema{Current: "y", Databases: []string{"x", "y"}, Tables: map[string][]string{"t": {"id"}}}
+	a = send(t, a, schemaMsg{sess: a.sess, sc: sc, used: "y"})
+	if a.treeCollapsed {
+		t.Error("切庫後要展開")
+	}
+}
+
+func TestCollapseSurvivesSameDBReload(t *testing.T) {
+	a, _ := collapseApp(t)
+	a.treeCollapsed = true
+	sc := *a.schema
+	a = send(t, a, schemaMsg{sess: a.sess, sc: &sc})
+	if !a.treeCollapsed || a.hidden(0) || !a.hidden(1) || a.treeList.cur != 0 {
+		t.Errorf("重載同庫要保留收合，游標在資料庫列：collapsed=%v cur=%d", a.treeCollapsed, a.treeList.cur)
+	}
+	if _, err := os.Stat(a.uiPath); err == nil {
+		t.Error("收合不該寫 ui.json")
+	}
+}
+
+func TestRegionsMatchViewWhenCollapsed(t *testing.T) {
+	a, _ := collapseApp(t)
+	a.expanded = map[string]bool{"orders": true}
+	a.treeCollapsed = true
+	for _, r := range a.regions() {
+		if r.kind != regTreeRow {
+			continue
+		}
+		it := a.tree[r.idx]
+		name := it.db
+		if it.table != "" {
+			name = it.table
+		}
+		if got := textAt(a, r.r.x, r.r.y, r.r.w); !strings.Contains(got, name) {
+			t.Errorf("region %+v 畫面 %q 預期含 %q", r, got, name)
+		}
+	}
+	if len(a.treeRows()) != 2 {
+		t.Errorf("rows=%v", a.treeRows())
 	}
 }

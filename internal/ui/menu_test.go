@@ -75,7 +75,7 @@ func TestMenuTargets(t *testing.T) {
 	}
 	a.menu = menu{}
 	tx, ty := treePos(a, 1)
-	if a = rclick(a, tx, ty); strings.Join(labels(a), "|") != "預覽前 100 筆|複製表名|在編輯區插入 SELECT 範本|重新載入 schema" || a.treeList.cur != 1 {
+	if a = rclick(a, tx, ty); strings.Join(labels(a), "|") != "預覽前 100 筆|看結構|複製表名|在編輯區插入 SELECT 範本|重新載入 schema" || a.treeList.cur != 1 {
 		t.Errorf("資料表選單：%v", labels(a))
 	}
 	a.menu = menu{}
@@ -289,17 +289,20 @@ func TestMenuTableActions(t *testing.T) {
 	x, y := treePos(a, 1)
 	a = rclick(a, x, y)
 	b, cmd := clickItem(t, a, clk, 0)
-	if cmd == nil || !b.running || b.ed.Value() != "" {
+	if cmd == nil || !b.running || b.ed.Value() != "" || b.tv == nil || b.tv.page != pageContent {
 		t.Errorf("預覽：cmd=%v running=%v 編輯區=%q", cmd != nil, b.running, b.ed.Value())
 	}
-	if _, cmd = clickItem(t, a, clk, 1); clipOf(cmd) != "orders" {
+	if b, cmd = clickItem(t, a, clk, 1); cmd == nil || b.running || b.tv == nil || b.tv.page != pageStruct {
+		t.Errorf("看結構：cmd=%v running=%v", cmd != nil, b.running)
+	}
+	if _, cmd = clickItem(t, a, clk, 2); clipOf(cmd) != "orders" {
 		t.Errorf("複製表名：%q", clipOf(cmd))
 	}
-	b, _ = clickItem(t, a, clk, 2)
+	b, _ = clickItem(t, a, clk, 3)
 	if !strings.Contains(b.ed.Value(), "SELECT `id`, `total` FROM `orders` LIMIT 100") || b.focus != paneEditor {
 		t.Errorf("範本：%q", b.ed.Value())
 	}
-	b, cmd = clickItem(t, a, clk, 3)
+	b, cmd = clickItem(t, a, clk, 4)
 	if cmd == nil {
 		t.Error("重新載入 schema 要送出 loadSchema")
 	}

@@ -23,6 +23,7 @@ const (
 	regOutside
 	regMenuItem
 	regMenuBox
+	regResTab
 )
 
 // region 是一塊可被點擊的矩形；idx 的意義依 kind 而定（按鈕種類、項目索引、窗格）。
@@ -94,6 +95,11 @@ func (a App) regions() []region {
 	}
 	for _, b := range toolbarLayout(a.w, a.toolbarConn()) {
 		rs = append(rs, region{rect{b.x, 0, ansi.StringWidth(b.label), 1}, regToolbar, int(b.kind)})
+	}
+	if a.tv != nil {
+		for _, t := range resTabs(l.res.w, a.tv.page) {
+			rs = append(rs, region{rect{l.res.x + t.x, l.res.y, t.w, 1}, regResTab, t.idx})
+		}
 	}
 	rs = append(rs,
 		region{rect{l.conns.w - 1, l.conns.y, 2, l.tree.y + l.tree.h - l.conns.y}, regDivV, 0},

@@ -41,6 +41,19 @@ func (a App) targetKey(r region, mo tea.Mouse) targetKey {
 	case regEditor:
 		return targetKey{r.kind, mo.X, mo.Y}
 	case regResGrid:
+		if a.tv != nil && a.tv.page == pageStruct {
+			if !a.structShown() {
+				return targetKey{r.kind, -2, 0}
+			}
+			line, col, ok := a.tv.sv.at(mo.X-r.r.x, mo.Y-r.r.y, r.r.w, r.r.h)
+			switch {
+			case !ok:
+				return targetKey{r.kind, -2, 0}
+			case a.tv.sv.lns[line].row < 0:
+				return targetKey{r.kind, -1, col}
+			}
+			return targetKey{r.kind, line, col}
+		}
 		row, col, head, ok := a.res.at(mo.X-r.r.x, mo.Y-r.r.y)
 		switch {
 		case !ok:
@@ -62,7 +75,7 @@ func (a App) harmful(r region) bool {
 		return r.idx < len(a.tree) && a.tree[r.idx].table == ""
 	case regToolbar:
 		return tbKind(r.idx) == tbRun
-	case regConfirmYes:
+	case regConfirmYes, regResTab:
 		return true
 	}
 	return false
@@ -136,9 +149,21 @@ func (a App) dispatchPress(r region, m tea.MouseMsg, n int) (App, tea.Cmd, bool)
 	case regTreeCol:
 		a.setFocus(paneTree)
 		return a, nil, false
+	case regResTab:
+		a.setFocus(paneResult)
+		model, cmd = a.tvSwitch(tablePage(r.idx))
 	case regResGrid:
 		mo := m.Mouse()
 		a.setFocus(paneResult)
+		if a.tv != nil && a.tv.page == pageStruct {
+			if a.structShown() {
+				a = a.structPress(r, mo, n)
+			}
+			return a, nil, false
+		}
+		if a.gridIdle() {
+			return a, nil, false
+		}
 		row, col, head, ok := a.res.at(mo.X-r.r.x, mo.Y-r.r.y)
 		if ok && head {
 			a.res.sortBy(col)

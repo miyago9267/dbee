@@ -46,17 +46,25 @@ func fit(s string, w int) string {
 
 // box 畫出 w x h 的外框，內容 lines 會被裁切並補白到內框大小。
 func box(title string, lines []string, w, h int, focused bool) []string {
+	iw := w - 2
+	t := ""
+	if title != "" {
+		t = " " + title + " "
+	}
+	return boxWith(func(st lipgloss.Style) string {
+		top := "╭─" + t + strings.Repeat("─", max(iw-1-ansi.StringWidth(t), 0))
+		return st.Render(fit(top, iw+1) + "╮")
+	}, lines, w, h, focused)
+}
+
+// boxWith 與 box 相同，但上框由 top 自己畫（傳入外框樣式，回傳寬度為 w 的一行）。
+func boxWith(top func(lipgloss.Style) string, lines []string, w, h int, focused bool) []string {
 	st := dim
 	if focused {
 		st = accent
 	}
 	iw, ih := w-2, h-2
-	t := ""
-	if title != "" {
-		t = " " + title + " "
-	}
-	top := "╭─" + t + strings.Repeat("─", max(iw-1-ansi.StringWidth(t), 0))
-	out := []string{st.Render(fit(top, iw+1) + "╮")}
+	out := []string{top(st)}
 	for i := 0; i < ih; i++ {
 		l := ""
 		if i < len(lines) {
@@ -85,4 +93,52 @@ func clip(lines []string, h int) []string {
 		return lines[:h]
 	}
 	return lines
+}
+
+// tabSpan 是結果區上框的一個分頁標籤；x 相對於結果區左邊。
+type tabSpan struct {
+	x, w, idx int
+	text      string
+}
+
+// resTabs 排出分頁標籤：先帶按鍵提示，放不下就去掉提示，還放不下只留目前頁。繪圖與命中共用。
+func resTabs(w int, cur tablePage) []tabSpan {
+	names, keys := [2]string{"內容", "結構"}, [2]string{"d", "s"}
+	avail := w - 5
+	label := func(i int, hint bool) string {
+		if hint {
+			return "[ " + names[i] + " " + keys[i] + " ]"
+		}
+		return "[ " + names[i] + " ]"
+	}
+	for _, hint := range []bool{true, false} {
+		a, b := label(0, hint), label(1, hint)
+		if ansi.StringWidth(a)+1+ansi.StringWidth(b) <= avail {
+			return []tabSpan{{3, ansi.StringWidth(a), 0, a}, {3 + ansi.StringWidth(a) + 1, ansi.StringWidth(b), 1, b}}
+		}
+	}
+	if avail <= 0 {
+		return nil
+	}
+	s := ansi.Truncate(label(int(cur), false), avail, "")
+	return []tabSpan{{3, ansi.StringWidth(s), int(cur), s}}
+}
+
+func (a App) resBox(r rect) []string {
+	if a.tv == nil {
+		return box("3 結果", a.resultLines(), r.w, r.h, a.focus == paneResult)
+	}
+	return boxWith(func(st lipgloss.Style) string {
+		out, pos := st.Render("╭─"), 2
+		for _, t := range resTabs(r.w, a.tv.page) {
+			out += st.Render(strings.Repeat(" ", t.x-pos))
+			if t.idx == int(a.tv.page) {
+				out += reverse.Render(t.text)
+			} else {
+				out += t.text
+			}
+			pos = t.x + t.w
+		}
+		return out + st.Render(" "+strings.Repeat("─", max(r.w-2-pos, 0))+"╮")
+	}, a.resultLines(), r.w, r.h, a.focus == paneResult)
 }

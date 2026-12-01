@@ -5,8 +5,11 @@ import "maps"
 // treeRow 是資料庫窗格的一個顯示列：col 為 -1 是項目列（a.tree[item]），否則是該資料表的第 col 個欄位列。
 type treeRow struct{ item, col int }
 
+// hidden 表示該項目因使用中資料庫收合而不顯示。
+func (a App) hidden(i int) bool { return a.treeCollapsed && a.tree[i].table != "" }
+
 func (a App) tableCols(i int) []string {
-	if it := a.tree[i]; it.table != "" && a.expanded[it.table] && a.schema != nil {
+	if it := a.tree[i]; it.table != "" && a.expanded[it.table] && a.schema != nil && !a.hidden(i) {
 		return a.schema.Tables[it.table]
 	}
 	return nil
@@ -15,6 +18,9 @@ func (a App) tableCols(i int) []string {
 func (a App) treeRows() []treeRow {
 	rows := make([]treeRow, 0, len(a.tree))
 	for i := range a.tree {
+		if a.hidden(i) {
+			continue
+		}
 		rows = append(rows, treeRow{i, -1})
 		for c := range a.tableCols(i) {
 			rows = append(rows, treeRow{i, c})
@@ -25,9 +31,11 @@ func (a App) treeRows() []treeRow {
 
 // rowOf 把項目索引換成顯示列；treeList.top 以顯示列計，所有捲動都走這個換算。
 func (a App) rowOf(i int) int {
-	n := i
+	n := 0
 	for j := 0; j < i && j < len(a.tree); j++ {
-		n += len(a.tableCols(j))
+		if !a.hidden(j) {
+			n += 1 + len(a.tableCols(j))
+		}
 	}
 	return n
 }
@@ -51,6 +59,19 @@ func (a *App) treeFix() {
 		*t = r - h + 1
 	}
 	*t = max(min(*t, a.totalRows()-h), 0)
+}
+
+// toggleCollapse 切換使用中資料庫的收合；收合時游標落在被藏起的列就移到資料庫列。
+func (a *App) toggleCollapse() {
+	a.treeCollapsed = !a.treeCollapsed
+	if a.treeCollapsed && a.treeList.cur < len(a.tree) && a.hidden(a.treeList.cur) {
+		for i, it := range a.tree {
+			if it.table == "" && a.schema != nil && it.db == a.schema.Current {
+				a.treeList.cur = i
+			}
+		}
+	}
+	a.treeFix()
 }
 
 func (a *App) toggleExpand(table string) {
