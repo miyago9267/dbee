@@ -99,7 +99,7 @@ Miyago 的要求是：打開的資料庫要能收納，而且開表預設像 Seq
 | v0.1 R12、R14 | 預覽仍走 `start()`：1000 筆上限、正式庫閘門、歷史照舊 | R11 |
 | 結果框標題 | 開表時上框改為分頁列，其餘時候 `3 結果` | R1、R2 |
 
-既有測試只允許改兩處：`TestTableDoubleClickPreviewsWithoutTouchingEditor`（第二下改成開結構頁，不是預覽）與 Enter 開表相關的測試；`TestDBRowClickSwitchesOnce` 中「點目前資料庫不該送 loadSchema」仍成立（切換收合不送 cmd）。
+既有測試只允許改四處：`TestTableDoubleClickPreviewsWithoutTouchingEditor`（第二下改成開結構頁，不是預覽）、Enter 開表相關的測試，以及 `internal/ui/menu_test.go` 的 `TestMenuTargets`、`TestMenuTableActions`（選單多了「看結構」，項目索引往後移一格，原因見相容性表 mouse R27）；`TestDBRowClickSwitchesOnce` 中「點目前資料庫不該送 loadSchema」仍成立（切換收合不送 cmd）。
 
 ## Non-goals
 

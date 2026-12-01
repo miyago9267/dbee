@@ -58,7 +58,7 @@ created: 2026-12-01
 | R36 | (a) | The 使用中資料庫列 shall 展開時為 `- x`、收合時為 `+ x` | [x] |
 | R37 | (a) | When 切換收合, `ui.json` shall 不變；連線與切庫後 `treeCollapsed` shall 為 false；schema 重載同庫 shall 保留 | [x] |
 | R38 | (a) | When 使用中資料庫列連點兩下, shall 只切換一次 | [x] |
-| R39 | (a) | 既有測試除相容性表允許的兩處外 shall 無修改即通過 | [x] |
+| R39 | (a) | 既有測試除相容性表允許的四處外 shall 無修改即通過 | [x] |
 | R40 | 審查 | README 的鍵表與滑鼠表 shall 含 Enter（資料表）開結構、s／d／c／C／J、分頁列單擊、資料庫列收合、選單「看結構」 | [x] |
 | R41 | (a) | When schema 重載後表仍在, `a.tv` shall 保留；表不在 shall 清除 | [x] |
 
