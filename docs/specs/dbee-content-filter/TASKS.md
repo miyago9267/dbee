@@ -71,7 +71,7 @@ created: 2026-12-01
     - `internal/ui/structure_test.go` 的 `countSess` helper：補 `CountRows`，並記錄收到的 SQL 與 `Exec` 的 limit（既有 helper 的改動，列入名單）。
     - 只改斷言、不改測試意圖；不刪測試。
   - 完成：TESTS.md R40 的列名核對，且除以上之外的既有測試無修改即通過。
-- [ ] **T6 ui：篩選輸入列、右鍵「篩選等於此值」與「清除篩選」**
+- [x] **T6 ui：篩選輸入列、右鍵「篩選等於此值」與「清除篩選」**
   - 依賴：T4。
   - 檔案：新增 `internal/ui/input.go`（單行輸入元件：游標、Home／End、Backspace、Delete、Ctrl+U、貼上、寬字元）、`internal/ui/filter.go`（套用、清除、Tab 補全、合併條件）、`internal/ui/panes.go`（輸入列與頁碼幾何）、`internal/ui/hit.go`、`click.go`（`regResBar`、`regResPage`）、`internal/ui/view.go`（繪圖）、`internal/ui/menu.go`（右鍵項目）、`internal/ui/app.go`（`/` 與輸入列焦點的按鍵路由、Esc 順序）。
   - 先寫的測試：TESTS.md R18-R25、R27-R31、R33（ui 端不送出）、R37、R44（ui 端）。

@@ -124,9 +124,60 @@ func resTabs(w int, cur tablePage) []tabSpan {
 	return []tabSpan{{3, ansi.StringWidth(s), int(cur), s}}
 }
 
+// barLabelW 是輸入列左側「WHERE 」標籤的寬度；barTailW 是右端 ✗ 保留的格數。
+const (
+	barLabelW = 6
+	barTailW  = 2
+)
+
+// resRects 把結果區內框切成輸入列與表格區（內容頁才有輸入列）；繪圖、命中與 res.h 共用。
+func (a App) resRects() (bar, grid rect) {
+	l, ok := a.layout()
+	if !ok {
+		return
+	}
+	in := l.res.inner()
+	if !a.barOn() {
+		return rect{}, in
+	}
+	return rect{in.x, in.y, in.w, 1}, rect{in.x, in.y + 1, in.w, max(in.h-1, 0)}
+}
+
+// syncRes 讓 a.res 的寬高等於表格區（內容頁扣掉輸入列那一列）。
+func (a *App) syncRes() {
+	if _, ok := a.layout(); !ok {
+		return
+	}
+	_, g := a.resRects()
+	if a.res.w == g.w && a.res.h == g.h {
+		return
+	}
+	a.res.w, a.res.h = g.w, g.h
+	if a.res.isTable() {
+		a.res.clamp()
+	}
+}
+
+func (a App) barLine(w int) string {
+	t := a.tv
+	label := dim.Render("WHERE ")
+	if t.barFocus {
+		label = accent.Render("WHERE ")
+	}
+	tail := strings.Repeat(" ", barTailW)
+	if t.bar != "" || t.where != "" {
+		tail = " " + red.Render("✗")
+	}
+	return label + inputView(t.bar, t.barCur, max(w-barLabelW-barTailW, 1), t.barFocus) + tail
+}
+
 func (a App) resBox(r rect) []string {
 	if a.tv == nil {
 		return box("3 結果", a.resultLines(), r.w, r.h, a.focus == paneResult)
+	}
+	lines := a.resultLines()
+	if a.barOn() {
+		lines = append([]string{a.barLine(r.w - 2)}, lines...)
 	}
 	return boxWith(func(st lipgloss.Style) string {
 		out, pos := st.Render("╭─"), 2
@@ -140,5 +191,5 @@ func (a App) resBox(r rect) []string {
 			pos = t.x + t.w
 		}
 		return out + st.Render(" "+strings.Repeat("─", max(r.w-2-pos, 0))+"╮")
-	}, a.resultLines(), r.w, r.h, a.focus == paneResult)
+	}, lines, r.w, r.h, a.focus == paneResult)
 }

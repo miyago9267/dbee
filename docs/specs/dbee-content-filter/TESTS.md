@@ -38,33 +38,33 @@ created: 2026-12-01
 | R15 | (s)+(a) | When 單擊欄名 `c` 三次, SQL shall 依序含 `ORDER BY c ASC, <pk>`、`c DESC, <pk>`、只有 `<pk>`；排序欄是主鍵時 shall 不重複；每次 `pageNo` shall 回 1、`qid` 遞增；換欄從 ASC 開始；表頭 shall 有 `^`／`v` | [ ] |
 | R16 | (a) | When 編輯區執行查詢後單擊表頭, shall 呼叫本地 `sortBy`、不送 `Exec`（現有 `sort_test.go` 不改即過） | [ ] |
 | R17 | (s) | The 排序 SQL shall 不含 `IS NULL` 前綴（以 `PageSQL` 輸出斷言） | [ ] |
-| R18 | (a)+(b) | While 內容頁, 內框第一列 shall 是 `WHERE ` 輸入列且表格區少一列；結構頁與自由查詢 shall 沒有；有文字時 `✗` 顯示 | [ ] |
-| R19 | (a) | When 結果區按 `/` 或單擊輸入列, `barFocus` shall 為 true；單擊位置決定游標 | [ ] |
-| R20 | (a) | While 輸入列有焦點, 按 `d`、`s`、`/`、`[`、`]`、`1` shall 進文字且 `tv.page`、`pageNo` 不變；貼上含換行 shall 轉空白；Ctrl+Q shall 仍離開程式；Alt+2 shall 離開焦點並還原文字 | [ ] |
-| R21 | (a) | When 輸入列有焦點按 Esc, 文字 shall 還原成已套用條件、`barFocus` 為 false；While running 第一次 Esc shall 取消查詢、第二次才離開輸入列 | [ ] |
-| R22 | (a) | When 打 `ho` 按 Tab, shall 補成第一個符合的欄名；再按 Tab shall 換下一個；非單純識別字的欄名 shall 帶引號；沒有符合 shall 不動 | [ ] |
-| R23 | (a) | When Enter, `where` shall 等於文字、`pageNo` 為 1、送出一次頁查詢與一次 `CountRows`；文字清空 Enter shall 取消篩選 | [ ] |
-| R24 | (a) | When 單擊 `✗`, 輸入列 shall 清空、`where` 為空、`pageNo` 為 1 | [ ] |
-| R25 | (a) | When 篩選 SQL 失敗（`Exec` 回錯）, 結果區 shall 顯示錯誤、輸入列文字 shall 保留、`where`、`pageNo`、`cid` shall 維持失敗前；When 頁查詢成功, `cid` shall 才換新且 `CountRows` 被呼叫 | [ ] |
+| R18 | (a)+(b) | While 內容頁, 內框第一列 shall 是 `WHERE ` 輸入列且表格區少一列；結構頁與自由查詢 shall 沒有；有文字時 `✗` 顯示 | [x] |
+| R19 | (a) | When 結果區按 `/` 或單擊輸入列, `barFocus` shall 為 true；單擊位置決定游標 | [x] |
+| R20 | (a) | While 輸入列有焦點, 按 `d`、`s`、`/`、`[`、`]`、`1` shall 進文字且 `tv.page`、`pageNo` 不變；貼上含換行 shall 轉空白；Ctrl+Q shall 仍離開程式；Alt+2 shall 離開焦點並還原文字 | [x] |
+| R21 | (a) | When 輸入列有焦點按 Esc, 文字 shall 還原成已套用條件、`barFocus` 為 false；While running 第一次 Esc shall 取消查詢、第二次才離開輸入列 | [x] |
+| R22 | (a) | When 打 `ho` 按 Tab, shall 補成第一個符合的欄名；再按 Tab shall 換下一個；非單純識別字的欄名 shall 帶引號；沒有符合 shall 不動 | [x] |
+| R23 | (a) | When Enter, `where` shall 等於文字、`pageNo` 為 1、送出一次頁查詢與一次 `CountRows`；文字清空 Enter shall 取消篩選 | [x] |
+| R24 | (a) | When 單擊 `✗`, 輸入列 shall 清空、`where` 為空、`pageNo` 為 1 | [x] |
+| R25 | (a) | When 篩選 SQL 失敗（`Exec` 回錯）, 結果區 shall 顯示錯誤、輸入列文字 shall 保留、`where`、`pageNo`、`cid` shall 維持失敗前；When 頁查詢成功, `cid` shall 才換新且 `CountRows` 被呼叫 | [x] |
 | R26 | (a) | While running, Enter、`✗`、`[`、`]`、單擊表頭、右鍵篩選 shall 不改狀態且 status 含「查詢執行中」，輸入列文字不動 | [ ] |
-| R27 | (a) | When 右鍵開表內容頁儲存格, 選單 shall 含「篩選等於此值」；選了 `where` shall 是 `` `欄` = '值' `` 並已送出查詢；自由查詢結果與結構頁的選單 shall 不含 | [ ] |
-| R28 | (a) | When 儲存格顯示字串與原始值不同（長文字被 `…` 截斷、含換行）, 條件 shall 用原始值；NULL shall 是 `` `欄` IS NULL `` | [ ] |
-| R29 | (s) | MySQL：識別字 `` a`b `` shall 成 ``` `a``b` ```；值 `a'b\c` shall 成 `'a''b\\c'`。PostgreSQL：識別字 `a"b` shall 成 `"a""b"`；值 `a'b`（無反斜線）shall 成 `'a''b'`；值 `a\b` shall 成 `E'a\\b'`、值 `a'\b` shall 成 `E'a''\\b'`；`col = E'a\\b'` 中 `E` 前面 shall 是空白（非識別字字元）；值以 `\` 結尾（`a\`）shall 通過 `IsReadOnly`（MySQL 與 PG 詞法都不誤拒）；值含 NUL shall 回錯誤 | [ ] |
-| R30 | (s)+(a) | When 舊條件 `a=1` 加新條件 shall 成 `a=1 AND <新>`；舊條件 `a=1 or b=2`、`a=1 \|\| b=2`、`a xor b` shall 成 `(<舊>) AND <新>`；舊條件含 `-- `、`#`、`/*` shall 回錯誤且 `where` 不變、status 含「註解記號」 | [ ] |
-| R31 | (a) | When 有已套用篩選, 儲存格與表頭右鍵選單 shall 含「清除篩選」，效果同 `✗`；沒有篩選時 shall 不含 | [ ] |
+| R27 | (a) | When 右鍵開表內容頁儲存格, 選單 shall 含「篩選等於此值」；選了 `where` shall 是 `` `欄` = '值' `` 並已送出查詢；自由查詢結果與結構頁的選單 shall 不含 | [x] |
+| R28 | (a) | When 儲存格顯示字串與原始值不同（長文字被 `…` 截斷、含換行）, 條件 shall 用原始值；NULL shall 是 `` `欄` IS NULL `` | [x] |
+| R29 | (s) | MySQL：識別字 `` a`b `` shall 成 ``` `a``b` ```；值 `a'b\c` shall 成 `'a''b\\c'`。PostgreSQL：識別字 `a"b` shall 成 `"a""b"`；值 `a'b`（無反斜線）shall 成 `'a''b'`；值 `a\b` shall 成 `E'a\\b'`、值 `a'\b` shall 成 `E'a''\\b'`；`col = E'a\\b'` 中 `E` 前面 shall 是空白（非識別字字元）；值以 `\` 結尾（`a\`）shall 通過 `IsReadOnly`（MySQL 與 PG 詞法都不誤拒）；值含 NUL shall 回錯誤 | [x] |
+| R30 | (s)+(a) | When 舊條件 `a=1` 加新條件 shall 成 `a=1 AND <新>`；舊條件 `a=1 or b=2`、`a=1 \|\| b=2`、`a xor b` shall 成 `(<舊>) AND <新>`；舊條件含 `-- `、`#`、`/*` shall 回錯誤且 `where` 不變、status 含「註解記號」 | [x] |
+| R31 | (a) | When 有已套用篩選, 儲存格與表頭右鍵選單 shall 含「清除篩選」，效果同 `✗`；沒有篩選時 shall 不含 | [x] |
 | R32 | (s) | The 組出的句子 shall 形如 `…WHERE (\n<條件>\n) ORDER BY … LIMIT 1001 OFFSET …`；條件 `1=1 -- x`、`1=1 # x` shall 不影響後面的 `ORDER BY`／`LIMIT`（以 `sqlparse` 切記號驗 `ORDER`、`LIMIT` 仍在程式碼中） | [ ] |
 | R33 | (s)+(a)+(i) | When 條件為 `1=1; DROP TABLE t`、`1=1 -- x` 後接換行與 `; DELETE FROM t`（單行輸入無法換行，改以 `PageSQL` 直接傳入）、`/* 未關`、`1) INTO OUTFILE '/tmp/x' (`、`1=1 FOR UPDATE`、括號不平衡 `(1=1`、`id IN (WITH d AS (DELETE FROM t RETURNING id) SELECT id FROM d)`, `PageSQL` 與 `CountRows` shall 回錯誤、`countSess` 的 `Exec`／`CountRows` 計數不增、歷史檔不變、`where` 與 `pageNo` 不變、結果區顯示「條件不是唯讀查詢，已拒絕」 | [ ] |
 | R34 | (s)+(i) | When 條件含 `\r`（`1=1 -- x\r) ; DROP TABLE t; --`）, shall 先轉成 `\n`，使 `-- x` 在換行結束、`)` 與 `;` 被 `IsReadOnly` 看見而拒絕；MySQL 反例 `SELECT 1 -- \r' \n INTO OUTFILE '/tmp/x' -- '` 對 MySQL 詞法 `IsReadOnly` shall 回 false；條件含 `\x00` shall 拒絕；PostgreSQL 整合測試以該條件對真實連線驗證 `Exec` 計數為 0 且表 `other` 仍在 | [ ] |
 | R35 | (審查)+(s) | The `grep` 掃描 shall 顯示只有 `internal/db/filter.go` 把條件文字組進 SQL，`ui` 的 `startID` 呼叫點（內容頁路徑）只收 `db.PageSQL` 的輸出；識別字全數走 `QuoteIdent` | [ ] |
 | R36 | (a) | When 開表、翻頁、篩選、排序, 歷史檔 shall 不新增記錄；編輯區 Ctrl+R 執行 shall 仍新增 | [ ] |
-| R37 | (a) | When 錯誤訊息含密碼或連線 URL, 結果區與狀態列 shall 不含（`Sanitize`） | [ ] |
+| R37 | (a) | When 錯誤訊息含密碼或連線 URL, 結果區與狀態列 shall 不含（`Sanitize`） | [x] |
 | R38 | (a) | When 開別張表或再次 Enter 同表, `where`、輸入列文字、`pageNo`、排序、`total` shall 重設；schema 重載且表仍在 shall 保留，表不在 shall 清除 `a.tv` | [ ] |
 | R39 | (a) | When `execDoneMsg.previewID` 不等於 `tv.qid`, shall 清掉 `a.tv`；翻頁後仍在路上的 `structMsg`（`id` 相同）shall 仍被套用；`countMsg` 以 `cid` 判斷 | [ ] |
 | R40 | (審查) | The TASKS T5 名單中的測試 shall 逐一被改且清單外既有測試無修改；dbee-structure SPEC／TESTS 各被取代條目 shall 有加註；README、dbee-v0.2 的 SPEC 與 TASKS shall 含新註記；`dbee-testdb` shall 建出三張表 | [ ] |
 | R41 | (a) | When `structMsg` 回來時 `a.running` 為 true（開表後在編輯區 Ctrl+R）, `Exec` 計數 shall 不增（沒有頁查詢）；該查詢的 `execDone`（`previewID` 為 0，含 Esc 取消）shall 清掉 `a.tv`；對內容頁按 `d` shall 不送任何查詢 | [ ] |
 | R42 | (a) | When 開「看結構」後按 `d`：結構已快取時 shall 直接送頁查詢與 `CountRows` 且 `Structure` 計數不增；結構載入中時 shall 不送頁查詢、`structMsg` 回來後才送；結構載入失敗時 shall 送無 `ORDER BY` 的頁查詢並提示「沒有主鍵」 | [ ] |
 | R43 | (a) | While `pkKnown` 為 false, Enter、`]`、`[`、單擊表頭 shall 不改狀態、`Exec` 計數不增且 status 含「結構載入中」；輸入列 shall 仍可打字 | [ ] |
-| R44 | (s)+(a) | When 條件含 `/*`（含 `/*!`、`/*+`、巢狀 `/* /* */ */`）, MySQL 與 PostgreSQL 的 `PageSQL` shall 都回錯誤、ui 顯示「條件不可含 /* 註解」且 `Exec` 計數不增 | [ ] |
+| R44 | (s)+(a) | When 條件含 `/*`（含 `/*!`、`/*+`、巢狀 `/* /* */ */`）, MySQL 與 PostgreSQL 的 `PageSQL` shall 都回錯誤、ui 顯示「條件不可含 /* 註解」且 `Exec` 計數不增 | [x] |
 
 ## sqlparse 詞法測試（T0，`internal/sqlparse/sqlparse_test.go`）
 

@@ -71,6 +71,7 @@ type tableView struct {
 	pk       []string
 	pkKnown  bool
 	req      *pageReq
+	comp     *barComp
 }
 
 // pageOf 回傳目前頁碼（1 起算）。
@@ -121,6 +122,7 @@ func (a App) tvSwitch(p tablePage) (tea.Model, tea.Cmd) {
 	if a.tv == nil || a.tv.page == p {
 		return a, nil
 	}
+	a.blurBar(true)
 	t := *a.tv
 	t.page = p
 	switch {
@@ -184,12 +186,7 @@ func (a App) startPage(r pageReq) (tea.Model, tea.Cmd) {
 	if a.tv == nil || a.sess == nil {
 		return a, nil
 	}
-	if !a.tv.pkKnown {
-		a.setStatus("結構載入中", true)
-		return a, nil
-	}
-	if a.running {
-		a.setStatus("查詢執行中，Esc 可取消", true)
+	if !a.pageGate() {
 		return a, nil
 	}
 	var sort *db.Sort

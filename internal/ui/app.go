@@ -180,6 +180,9 @@ func (a *App) setStatus(s string, isErr bool) { a.status, a.statusErr = s, isErr
 func (a App) Init() tea.Cmd { return nil }
 
 func (a *App) setFocus(p pane) {
+	if p != paneResult {
+		a.blurBar(true)
+	}
 	a.focus = p
 	if p == paneEditor {
 		a.ed.Focus()
@@ -229,6 +232,15 @@ func (a *App) resize() {
 
 // Update 實作 tea.Model。
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m, cmd := a.update(msg)
+	if b, ok := m.(App); ok {
+		b.syncRes()
+		m = b
+	}
+	return m, cmd
+}
+
+func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.w, a.h = m.Width, m.Height
@@ -247,6 +259,12 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return a.key(m)
 	case tea.PasteMsg:
+		if a.ov.kind == ovNone && !a.menu.open && a.focus == paneResult && a.tv != nil && a.tv.barFocus {
+			t := *a.tv
+			t.bar, t.barCur, _ = inputInsert([]rune(t.bar), min(t.barCur, len([]rune(t.bar))), m.Content)
+			a.tv = &t
+			return a, nil
+		}
 		if a.ov.kind == ovNone && !a.menu.open && a.focus == paneEditor {
 			var cmd tea.Cmd
 			a.ed, cmd = a.ed.Update(m)
@@ -309,6 +327,8 @@ func (a App) key(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			a.cancelRun()
 		case a.ov.kind != ovNone:
 			a.ov = overlay{}
+		default:
+			a.blurBar(true)
 		}
 		return a, nil
 	}
@@ -342,6 +362,9 @@ func (a App) key(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		a.ed, cmd = a.ed.Update(m)
 		return a, cmd
+	}
+	if a.focus == paneResult && a.tv != nil && a.tv.barFocus {
+		return a.barKey(m)
 	}
 	if s == "tab" || s == "shift+tab" {
 		d := 1
@@ -382,6 +405,11 @@ func (a App) key(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return a.tvSwitch(pageStruct)
 			case "d":
 				return a.tvSwitch(pageContent)
+			case "/":
+				if a.tv.page == pageContent {
+					a.focusBar(-1)
+					return a, nil
+				}
 			}
 			if a.structShown() {
 				return a.structKey(s)
@@ -986,6 +1014,7 @@ func (a App) execDone(m execDoneMsg) (tea.Model, tea.Cmd) {
 					t.hasNext = false
 				}
 				if req.recount {
+					t.barFocus = false
 					t.cid, t.totalSt = a.nextSeq(), totalUnknown
 					cmd = countRows(m.sess, t.cid, t.table, t.where)
 				}

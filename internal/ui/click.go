@@ -152,9 +152,20 @@ func (a App) dispatchPress(r region, m tea.MouseMsg, n int) (App, tea.Cmd, bool)
 	case regResTab:
 		a.setFocus(paneResult)
 		model, cmd = a.tvSwitch(tablePage(r.idx))
+	case regResBar:
+		a.setFocus(paneResult)
+		if r.idx == 1 {
+			var c tea.Cmd
+			a, c = a.clearFilter()
+			return a, c, c != nil
+		}
+		bar, _ := a.resRects()
+		a.focusBar(inputAt(a.tv.bar, a.tv.barCur, max(bar.w-barLabelW-barTailW, 1), m.Mouse().X-bar.x-barLabelW))
+		return a, nil, false
 	case regResGrid:
 		mo := m.Mouse()
 		a.setFocus(paneResult)
+		a.blurBar(false)
 		if a.tv != nil && a.tv.page == pageStruct {
 			if a.structShown() {
 				a = a.structPress(r, mo, n)

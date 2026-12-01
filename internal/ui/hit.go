@@ -24,6 +24,7 @@ const (
 	regMenuItem
 	regMenuBox
 	regResTab
+	regResBar // idx 0 文字區、1 ✗
 )
 
 // region 是一塊可被點擊的矩形；idx 的意義依 kind 而定（按鈕種類、項目索引、窗格）。
@@ -100,6 +101,15 @@ func (a App) regions() []region {
 		for _, t := range resTabs(l.res.w, a.tv.page) {
 			rs = append(rs, region{rect{l.res.x + t.x, l.res.y, t.w, 1}, regResTab, t.idx})
 		}
+		if a.barOn() {
+			bar, _ := a.resRects()
+			text := bar.w
+			if a.tv.bar != "" || a.tv.where != "" {
+				text -= barTailW
+				rs = append(rs, region{rect{bar.x + text, bar.y, barTailW, 1}, regResBar, 1})
+			}
+			rs = append(rs, region{rect{bar.x, bar.y, text, 1}, regResBar, 0})
+		}
 	}
 	rs = append(rs,
 		region{rect{l.conns.w - 1, l.conns.y, 2, l.tree.y + l.tree.h - l.conns.y}, regDivV, 0},
@@ -120,7 +130,8 @@ func (a App) regions() []region {
 		}
 		rs = append(rs, region{rect{in.x, in.y + i, in.w, 1}, kind, idx})
 	}
-	rs = append(rs, region{l.res.inner(), regResGrid, 0}, region{l.edit.inner(), regEditor, 0})
+	_, grid := a.resRects()
+	rs = append(rs, region{grid, regResGrid, 0}, region{l.edit.inner(), regEditor, 0})
 	for i, r := range []rect{l.conns, l.tree, l.edit, l.res} {
 		rs = append(rs, region{r, regPane, i})
 	}

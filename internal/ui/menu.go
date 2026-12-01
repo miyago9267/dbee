@@ -125,15 +125,16 @@ func (a App) rightClick(mo tea.Mouse) (tea.Model, tea.Cmd) {
 			a.res.reveal()
 		}
 		rv := a.res
+		filter := a.filterItems(row, col, head)
 		all := []menuItem{copyItem("複製全部（CSV）", rv.csv(), "全部結果（CSV）"), copyItem("複製全部（JSON）", rv.json(), "全部結果（JSON）")}
 		name := copyItem("複製欄名", rv.cols[col], "欄名")
 		if head {
-			a.openMenu(mo, true, append([]menuItem{name}, all...)...)
+			a.openMenu(mo, true, append(append([]menuItem{name}, filter...), all...)...)
 			break
 		}
 		v, _ := rv.cell()
 		a.openMenu(mo, true, append([]menuItem{copyItem("複製值", v, "儲存格"),
-			copyItem("複製整列（JSON）", jsonObj(rv.cols, rv.row(row)), "整列"), name}, all...)...)
+			copyItem("複製整列（JSON）", jsonObj(rv.cols, rv.row(row)), "整列"), name}, append(filter, all...)...)...)
 	case regEditor:
 		a.setFocus(paneEditor)
 		if a.ed.CompletionOpen() {
@@ -234,4 +235,21 @@ func (a App) menuKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.menuRun(a.menu.cur)
 	}
 	return a, nil
+}
+
+// filterItems 是內容頁結果的右鍵篩選項目：「篩選等於此值」只在資料儲存格出現，「清除篩選」在已有條件時出現。
+// 動作用開啟當下存下的欄名與原始值（不是畫面上的顯示字串）。
+func (a App) filterItems(row, col int, head bool) []menuItem {
+	if !a.barOn() || a.tv.content != loadDone {
+		return nil
+	}
+	var out []menuItem
+	if v, ok := a.res.val(row, col); ok && !head {
+		name := a.res.cols[col]
+		out = append(out, item("篩選等於此值", true, func(a App) (App, tea.Cmd) { return a.filterEqual(name, v) }))
+	}
+	if a.tv.where != "" {
+		out = append(out, item("清除篩選", true, func(a App) (App, tea.Cmd) { return a.clearFilter() }))
+	}
+	return out
 }
