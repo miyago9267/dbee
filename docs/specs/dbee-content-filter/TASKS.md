@@ -88,7 +88,7 @@ created: 2026-12-01
   - 內容：MySQL 與 PostgreSQL 都新增三張表：`rows_1000`（剛好 1000 列）、`rows_1001`（1001 列）、`rows_2500`（2500 列），欄位 `id INT PRIMARY KEY, label VARCHAR(50)`，用批次 `INSERT`（沿用 `orders` 的灌法）。
   - 先寫的測試：`cmd/dbee-testdb` 目前沒有測試，`make test` 也不會跑到它；驗收走 tmux 實測（TESTS.md 清單第 1-3 項：`rows_2500` 3 頁、`rows_1000` 1 頁、`rows_1001` 2 頁），MySQL 與 PostgreSQL 各一次。
   - 完成：R40（seed 部分）。
-- [ ] **T9 文件同步**
+- [x] **T9 文件同步**
   - 依賴：T4 之後即可寫；與 T6、T7 平行。
   - 檔案：`docs/specs/dbee-structure/SPEC.md`、`TESTS.md`（每個「Enter／雙擊一律先開結構」的條目後加一行「已被 `dbee-content-filter` 取代」）；`docs/specs/dbee-v0.2/SPEC.md` 與 `TASKS.md`（T1 搬移註記補上篩選文字、頁碼、排序狀態；「可調上限」與 `pageSize` 的關係，選沿用）；`README.md`（左欄 Enter（資料表）、結果區新增 `/`、`[`、`]`、輸入列、`◀ ▶`、`✗`、右鍵「開啟內容」「篩選等於此值」「清除篩選」，開表說明與「每次最多顯示 1000 筆」改為每頁）。
   - 進度：dbee-structure 的 SPEC／TESTS 加註與 dbee-v0.2 的 SPEC／TASKS 註記已在寫規格時（2026-12-01）完成；README 要等 T4-T7 實作完才改（避免文件先於行為）。
