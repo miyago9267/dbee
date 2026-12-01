@@ -93,11 +93,11 @@ created: 2026-12-01
   - 檔案：`docs/specs/dbee-structure/SPEC.md`、`TESTS.md`（每個「Enter／雙擊一律先開結構」的條目後加一行「已被 `dbee-content-filter` 取代」）；`docs/specs/dbee-v0.2/SPEC.md` 與 `TASKS.md`（T1 搬移註記補上篩選文字、頁碼、排序狀態；「可調上限」與 `pageSize` 的關係，選沿用）；`README.md`（左欄 Enter（資料表）、結果區新增 `/`、`[`、`]`、輸入列、`◀ ▶`、`✗`、右鍵「開啟內容」「篩選等於此值」「清除篩選」，開表說明與「每次最多顯示 1000 筆」改為每頁）。
   - 進度：dbee-structure 的 SPEC／TESTS 加註與 dbee-v0.2 的 SPEC／TASKS 註記已在寫規格時（2026-12-01）完成；README 要等 T4-T7 實作完才改（避免文件先於行為）。
   - 完成：R40（文件部分）。
-- [ ] **T10 收尾驗證**
+- [x] **T10 收尾驗證**
   - 依賴：T1-T9。
   - 內容：`make test`、`go vet ./...`、tmux 實測（見 TESTS.md 清單，`make testdb`、`XDG_*` 指到暫存目錄）；安全檢查（組句只有 `db/filter.go` 一處、沒有別的路徑把輸入列文字拼進 SQL；`grep` 掃描 `startID` 呼叫點）；TESTS.md 全部 [x]。
-  - 完成：R1-R41 全數驗過。
-- [ ] **T11 安裝 `~/.local/bin/dbee`**
+  - 完成：R1-R41 全數驗過。手動試跑由獨立驗收代做（2026-12-01 CONFIRMED）。
+- [x] **T11 安裝 `~/.local/bin/dbee`**
   - 依賴：T10，**且獨立驗收（fresh verifier 加 Miyago 實測）通過後才做**；驗收沒過、沒被要求就不做。
   - 內容：`make install`（先看 Makefile 的 `install` 目標確實裝到 `~/.local/bin/dbee`），裝之前保留舊版為 `dbee.prev`，裝完確認可執行。
   - 完成：`~/.local/bin/dbee` 為新版；舊版可回退（先保留一份 `dbee.prev`）。

@@ -51,7 +51,7 @@ Miyago 的要求：開表直接看內容；內容不再只有前 100 筆而是�
 
 ### 穩定順序與排序
 
-- **R13**: When 結構成功取得且有主鍵（`Key == "PRI"` 的欄位，依欄位順序）, the system shall 在內容查詢加 `ORDER BY <主鍵欄…>`。
+- **R13**: When 結構成功取得且有主鍵（`Key == "PRI"` 的欄位；欄位集合與結構資料第一個索引相同時依索引順序，否則依欄位定義順序）, the system shall 在內容查詢加 `ORDER BY <主鍵欄…>`。
 - **R14**: If 沒有主鍵（含檢視）、取結構失敗或逾時, then the system shall 不加 `ORDER BY`，並在狀態列顯示「沒有主鍵，翻頁順序可能不穩定」（排在「已載入結構」之後，不被蓋掉）；這個提示 shall 附加在每次頁查詢完成後的狀態列（`startID` 開始與 `execDone` 結束都會改寫狀態列，只設一次會被蓋掉）。
 - **R15**: When 開表內容頁單擊欄名, the system shall 以 `ORDER BY <欄> ASC／DESC` 送到資料庫、再加主鍵欄（排除與排序欄相同者）當 tiebreak，並回第 1 頁；循環為升冪、降冪、回主鍵順序（第三下）；換欄從升冪開始。表頭顯示沿用 `^`／`v` 記號。
 - **R16**: The system shall 讓自由查詢（編輯區、歷史、工具列執行）的結果維持 `resultView.sortBy` 的本地排序，行為不變。
@@ -138,7 +138,7 @@ Miyago 的要求：開表直接看內容；內容不再只有前 100 筆而是�
 
 - 儲存格原始值是 `db.Value`（`convert()` 的輸出）：時間只留到秒、浮點用最短表示、非 UTF-8 的位元組是 `0x…` 字串、PostgreSQL 的布林是 `true`／`false`。「篩選等於此值」對這些型別可能比對不到或報錯（二進位欄、含小數秒的時間、`json` 型別在 PostgreSQL 沒有 `=`）。不在這一輪解決，錯誤照 R25 顯示。
 - PostgreSQL 的字面值含反斜線時寫成 `E'…'`（R29）：這樣 MySQL 詞法（反斜線是跳脫）與 PostgreSQL 詞法對字串邊界的看法一致，不會因值以 `\` 結尾而被誤拒；`E` 前面必須是非識別字字元，否則 `sqlparse` 不把它當跳脫字串（`lex.go` 的 `E` 判斷）。
-- PostgreSQL 的 `Structure` 只認 `relkind IN ('r','p')`，檢視會得到「找不到資料表」：內容頁照 R14 走「取結構失敗」路徑（不加 `ORDER BY`、提示順序不穩定）；MySQL 的檢視欄位 `column_key` 為空，同樣沒有主鍵。PostgreSQL 與 MySQL 的複合主鍵每個欄位都標 `PRI`，R13 依欄位順序而非主鍵索引順序排。
+- PostgreSQL 的 `Structure` 只認 `relkind IN ('r','p')`，檢視會得到「找不到資料表」：內容頁照 R14 走「取結構失敗」路徑（不加 `ORDER BY`、提示順序不穩定）；MySQL 的檢視欄位 `column_key` 為空，同樣沒有主鍵。PostgreSQL 與 MySQL 的複合主鍵每個欄位都標 `PRI`，R13 依主鍵索引順序排（見 `pkOrder`，審查紀錄 C1）。
 - MySQL 的 `NO_BACKSLASH_ESCAPES` 與 PostgreSQL 的 `standard_conforming_strings=off` 會讓 R29 的字面值跳脫與伺服器不一致；不偵測。
 - MySQL 連線池連線沒有 `USE` 狀態，`COUNT` 的表名必須帶 `curDB` 限定（ADR-1）。
 - PostgreSQL 的 `COUNT` 走連線池，`search_path` 是池連線的預設值；使用者在固定連線 `SET search_path` 後，非限定表名可能指到不同的表。樹上的表名在非 public 時已是 `schema.table`，沿用此限制。
@@ -270,6 +270,7 @@ dbee-v0.2 R68 讓畫面列數上限可由 `settings.json` 的 `row_limit` 調整
 | B5 | MySQL `COUNT` 用專用連線與 `USE`，用完丟棄 | R10、ADR-1 |
 | B6 | 整合測試自建表、不用 seed | TESTS 驗證方式、TASKS T2、T3 |
 | B7 | `Truncated == false` 斷言、頁查詢成功後才換 `cid`、`countSess` 記錄 SQL 與 limit 列入 T5、R41 移到 R40 後、TESTS R17 改 (s) | R5、R25、T5、R 編號順序、TESTS R17 |
+| C1 | R13 實作時改成依主鍵索引順序（`pkOrder`），讓 ORDER BY 和主鍵索引同序，資料庫可以直接用索引排序。go-mysql-server 的 statistics 不含 PRIMARY，testdb 的 MySQL 會退回欄位順序，翻頁順序仍然穩定 | R13、TESTS R13、TestCompositePrimaryKeyUsesIndexOrder |
 
 
 ## Risks
