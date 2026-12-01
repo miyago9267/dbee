@@ -25,7 +25,7 @@ priority: medium
 
 Miyago 的要求：開表直接看內容；內容不再只有前 100 筆而是分頁；內容頁要能用 WHERE 篩選整張表。
 
-成功標準：下面 R1-R41 都能用 TESTS.md 指定的方式驗過；既有行為只有「Enter／雙擊／右鍵開表的預設頁由結構改成內容」、「內容頁由 `LIMIT 100` 改成分頁」、「開表內容頁的點表頭排序改送資料庫」、「開表預覽不再寫進歷史」四處改變，其餘一個都沒變。
+成功標準：下面 R1-R44 都能用 TESTS.md 指定的方式驗過；既有行為只有「Enter／雙擊／右鍵開表的預設頁由結構改成內容」、「內容頁由 `LIMIT 100` 改成分頁」、「開表內容頁的點表頭排序改送資料庫」、「開表預覽不再寫進歷史」四處改變，其餘一個都沒變。
 
 ## Requirements (EARS)
 
@@ -44,15 +44,15 @@ Miyago 的要求：開表直接看內容；內容不再只有前 100 筆而是�
 
 ### 總頁數
 
-- **R9**: When 開表或套用／清除篩選, the system shall 另跑一次 `COUNT(*)`（同一個 WHERE）；翻頁與改排序 shall 不重跑，沿用已知總數。
-- **R10**: The system shall 讓 `COUNT(*)` 走連線池另一條連線、不取 `s.mu`（查詢執行中也能跑）、逾時 10 秒；結果回來前顯示 `N/?`，逾時或失敗就一直是 `?`，不提示錯誤、不重試。
+- **R9**: When 開表或套用／清除篩選且頁查詢成功, the system shall 才換新的 `cid` 並另跑一次 `COUNT(*)`（同一個已套用的 WHERE），讓總數與已套用條件永遠一致；翻頁與改排序 shall 不重跑，沿用已知總數。
+- **R10**: The system shall 讓 `COUNT(*)` 走連線池、不取 `s.mu`（查詢執行中也能跑）、逾時 10 秒；MySQL shall 先從池取一條專用的 `db.Conn`、執行 ``USE <curDB>``（識別字依方言跳脫）再跑 `COUNT`，用完以 `Raw` 回傳 `driver.ErrBadConn` 丟掉、不還給池；結果回來前顯示 `N/?`，逾時或失敗就一直是 `?`，不提示錯誤、不重試。
 - **R11**: The system shall 以 `cid`（計數編號）丟掉過期的 `COUNT` 結果：開別張表、重新開表、套用或清除篩選都換新 `cid`，舊結果回來時編號不符 shall 被丟棄。
 - **R12**: The system shall 以 `ceil(總筆數/pageSize)` 為總頁數，0 筆時為 1；`COUNT` 結果與目前這頁矛盾（頁碼大於總頁數）時 shall 照原樣顯示，不修正頁碼。
 
 ### 穩定順序與排序
 
 - **R13**: When 結構成功取得且有主鍵（`Key == "PRI"` 的欄位，依欄位順序）, the system shall 在內容查詢加 `ORDER BY <主鍵欄…>`。
-- **R14**: If 沒有主鍵（含檢視）、取結構失敗或逾時, then the system shall 不加 `ORDER BY`，並在狀態列顯示「沒有主鍵，翻頁順序可能不穩定」（排在「已載入結構」之後，不被蓋掉）。
+- **R14**: If 沒有主鍵（含檢視）、取結構失敗或逾時, then the system shall 不加 `ORDER BY`，並在狀態列顯示「沒有主鍵，翻頁順序可能不穩定」（排在「已載入結構」之後，不被蓋掉）；這個提示 shall 附加在每次頁查詢完成後的狀態列（`startID` 開始與 `execDone` 結束都會改寫狀態列，只設一次會被蓋掉）。
 - **R15**: When 開表內容頁單擊欄名, the system shall 以 `ORDER BY <欄> ASC／DESC` 送到資料庫、再加主鍵欄（排除與排序欄相同者）當 tiebreak，並回第 1 頁；循環為升冪、降冪、回主鍵順序（第三下）；換欄從升冪開始。表頭顯示沿用 `^`／`v` 記號。
 - **R16**: The system shall 讓自由查詢（編輯區、歷史、工具列執行）的結果維持 `resultView.sortBy` 的本地排序，行為不變。
 - **R17**: The system shall 讓 NULL 在排序中的位置由資料庫決定（MySQL 升冪時在前、PostgreSQL 升冪時在後），不補 `IS NULL` 前綴（見 ADR-4）。
@@ -66,14 +66,14 @@ Miyago 的要求：開表直接看內容；內容不再只有前 100 筆而是�
 - **R22**: When 輸入列有焦點按 Tab（Shift+Tab 反向）, the system shall 以游標前連續的英數底線字元為前綴，補全本表欄名（大小寫不分、前綴比對；重複按 Tab 循環到下一個符合的欄名；前綴為空則從第一欄開始）；欄名不是單純識別字時 shall 補上依方言引號跳脫的形式；沒有符合時不動作。
 - **R23**: When 輸入列有焦點按 Enter, the system shall 套用輸入列文字為篩選並回第 1 頁；文字為空時 shall 取消篩選（等同 R24）；若文字與已套用條件相同且頁碼為 1 也照常重跑。
 - **R24**: When 單擊 `✗`, the system shall 清空輸入列、取消已套用的篩選並回第 1 頁；沒有篩選也沒有文字時 `✗` 不顯示。
-- **R25**: If 篩選 SQL 執行失敗, then the system shall 在結果區顯示錯誤（沿用 `execDone` 的錯誤顯示）、輸入列保留原文字讓使用者修改，且「已套用條件」與頁碼維持失敗前的值。
+- **R25**: If 篩選 SQL 執行失敗, then the system shall 在結果區顯示錯誤（沿用 `execDone` 的錯誤顯示）、輸入列保留原文字讓使用者修改，且「已套用條件」、頁碼與 `cid` 維持失敗前的值；頁查詢成功之後才換新的 `cid` 並送 `COUNT`。
 - **R26**: While 有查詢執行中, when 套用、清除、翻頁或改排序, the system shall 維持原狀並顯示「查詢執行中，Esc 可取消」，輸入列文字不動（比照現在開表遇到執行中）。
 
 ### 右鍵「篩選等於此值」
 
 - **R27**: When 右鍵開表內容頁的資料儲存格, the system shall 在選單加「篩選等於此值」；選了就以 `<欄> = <值>` 組成條件，填進輸入列並立即套用（回第 1 頁）。自由查詢結果與結構頁的選單 shall 不出現此項。
 - **R28**: The system shall 以儲存格的原始值（`db.Value`）組條件，不用畫面上的顯示字串；值為 NULL 時 shall 組 `<欄> IS NULL`。
-- **R29**: The system shall 依方言跳脫：MySQL 識別字用反引號且內含反引號重複、字面值用單引號且單引號重複並把 `\` 寫成 `\\`；PostgreSQL 識別字用雙引號且內含雙引號重複、字面值用單引號且單引號重複（`\` 不特別處理）；字面值含 NUL 位元組時 shall 不組條件並顯示「值含無法放進條件的字元」。
+- **R29**: The system shall 依方言跳脫：MySQL 識別字用反引號且內含反引號重複、字面值用單引號且單引號重複並把 `\` 寫成 `\\`；PostgreSQL 識別字用雙引號且內含雙引號重複，字面值不含反斜線時用單引號且單引號重複，含反斜線時改寫成 `E'…'`（`\` 寫成 `\\`、`'` 寫成 `''`），且 `E` 前面 shall 是空白或運算符等非識別字字元（`col = E'a\\b'`）；字面值含 NUL 位元組時 shall 不組條件並顯示「值含無法放進條件的字元」。
 - **R30**: When 已有已套用條件, the system shall 把新條件接成 `<舊> AND <新>`；舊條件含 `OR`、`||`、`XOR` 記號（不分大小寫、不分是否在引號內，寧可多加括號）時 shall 寫成 `(<舊>) AND <新>`。If 舊條件含註解記號（`--`、`#`、`/*`）, then the system shall 不合併、不改動篩選，並顯示「既有條件含註解記號，請先清除或自行修改」。
 - **R31**: When 內容頁已有已套用篩選, the system shall 在儲存格與表頭的右鍵選單另加「清除篩選」，效果同 R24。
 
@@ -81,20 +81,23 @@ Miyago 的要求：開表直接看內容；內容不再只有前 100 筆而是�
 
 - **R32**: The system shall 在送出任何內容頁查詢（頁查詢與 `COUNT`）之前，把輸入列文字組成 `WHERE (\n<條件>\n)`（條件前後各一個換行，外面再包括號），讓行註解（`-- `、MySQL 的 `#`）吃不到後面的 `ORDER BY`／`LIMIT`／結尾括號。
 - **R33**: The system shall 在送出前，對「組好的整句」呼叫 `sqlparse.IsReadOnly`；不通過就不送出，在結果區顯示「條件不是唯讀查詢，已拒絕」，不呼叫 `Exec`／`CountRows`、不寫歷史、已套用狀態不變。`COUNT(*)` 那句同樣檢查（在 `db` 內檢查，見 ADR-7）。
-- **R34**: The system shall 在組句前把條件中的 `\r\n`、`\r` 轉成 `\n`，並在條件含 NUL（`\x00`）時拒絕：PostgreSQL 的行註解在 `\r` 結束，`sqlparse` 的詞法只認 `\n`，兩者不一致會讓 `--` 後面的 `) ; DROP …` 躲過檢查。
+- **R34**: The system shall 在組句前把條件中的 `\r\n`、`\r` 一律轉成 `\n`，並在條件含 NUL（`\x00`）時拒絕：PostgreSQL 的行註解在 `\r` 結束（`sqlparse` 的 PostgreSQL 詞法同步修正，見審查紀錄 A2、A7）；MySQL 的行註解只在 `\n` 結束，所以 MySQL 詞法維持只認 `\n`，`\r` 轉換保證兩邊看到的行結構相同。
 - **R35**: The system shall 讓組句在 `db` 套件內以單一函式完成（頁查詢與 `COUNT` 共用同一個 `WHERE` 組法），且主鍵欄、排序欄、表名一律走識別字引號跳脫，不接受來自輸入列的識別字。
-- **R36**: The system shall 不把內容頁的自動查詢寫進歷史（頁查詢、`COUNT`）；為此 `startID` 在 `previewID != 0` 時略過 `history.Append`。這同時改變現行預覽（現行會寫歷史）。
+- **R36**: The system shall 不把內容頁的自動查詢（開表、翻頁、排序、套用篩選的頁查詢與 `COUNT`）寫進歷史；為此 `startID` 在 `previewID != 0` 時略過 `history.Append`。這是刻意改掉現行預覽會寫歷史的行為（審查紀錄 A1）。
 - **R37**: The system shall 讓錯誤訊息經 `Sanitize()` 遮蔽（沿用 `startID` 與 `Structure` 的做法），條件文字本身顯示在輸入列、不寫進狀態列以外的檔案。
 
 ### 狀態
 
 - **R38**: The system shall 把篩選文字、已套用條件、頁碼、排序欄與方向、總筆數與計數狀態、是否有下一頁、主鍵欄清單都放在 `tableView`，只存記憶體；開別張表或重新開表（含再次 Enter 同一張表）shall 全部重設；schema 重載後表仍在時 shall 保留（沿用 dbee-structure R41）。
 - **R39**: The system shall 讓翻頁、改篩選、改排序各取一個新的查詢編號 `qid`，`execDoneMsg.previewID` 與 `qid` 比對，不符的結果丟棄（沿用 dbee-structure ADR-1：清掉 `a.tv`）；結構訊息仍以開表編號 `id` 比對，`COUNT` 訊息以 `cid` 比對。
-- **R41**: When 結構訊息回來而已有查詢執行中, the system shall 不送頁查詢、不改變 `a.tv` 的其他狀態；該查詢結束時 `execDone` 依 R39 清掉 `a.tv`，使用者重新開表。
 
 ### 相容性與文件
 
 - **R40**: The system shall 同步：dbee-structure 的 SPEC／TESTS 中「Enter／雙擊先開結構」條目加註被本規格取代、README 的按鍵與開表說明、dbee-v0.2 的搬移註記與「可調上限」註記、`dbee-testdb` seed 新增 1000、1001、2500 列三張表（MySQL 與 PostgreSQL）。
+- **R41**: When 結構訊息回來而已有查詢執行中, the system shall 不送頁查詢、不改變 `a.tv` 的其他狀態；該查詢結束時 `execDone` 依 R39 清掉 `a.tv`，使用者重新開表。
+- **R42**: When 從「看結構」進入後按 `d`（或單擊內容標籤）, the system shall 依結構狀態處理：結構已快取就直接送頁查詢與 `COUNT`；結構還在載入就等 `structMsg` 回來再送；結構載入失敗就走 R14 的「沒有主鍵」路徑。
+- **R43**: While 主鍵尚未知（`pkKnown` 為 false，結構還沒回來）, the system shall 讓套用、翻頁、排序一律不動作並在狀態列顯示「結構載入中」；輸入列仍可打字。
+- **R44**: If 輸入列條件含 `/*`, then the system shall 在兩種方言都拒絕（顯示「條件不可含 /* 註解」），不組句、不送出、不改已套用狀態。
 
 ## 相容性
 
@@ -120,6 +123,7 @@ Miyago 的要求：開表直接看內容；內容不再只有前 100 筆而是�
 - 不持久化篩選、頁碼、排序。
 - 不在輸入列做語法檢查或欄名驗證；條件對錯由資料庫判斷。
 - 不限制條件只能引用本表（子查詢、`UNION` 仍是唯讀查詢，與使用者在編輯區能做的事相同）。
+- 不為有副作用的函式（`nextval`、`pg_sleep`、`GET_LOCK`）加唯讀交易；只靠 `IsReadOnly` 的記號判斷（審查紀錄 A4）。
 
 ## Alternatives Considered
 
@@ -133,7 +137,7 @@ Miyago 的要求：開表直接看內容；內容不再只有前 100 筆而是�
 ## Rabbit Holes
 
 - 儲存格原始值是 `db.Value`（`convert()` 的輸出）：時間只留到秒、浮點用最短表示、非 UTF-8 的位元組是 `0x…` 字串、PostgreSQL 的布林是 `true`／`false`。「篩選等於此值」對這些型別可能比對不到或報錯（二進位欄、含小數秒的時間、`json` 型別在 PostgreSQL 沒有 `=`）。不在這一輪解決，錯誤照 R25 顯示。
-- PostgreSQL 的字面值只重複單引號（R29），但 `IsReadOnly` 也用 MySQL 詞法（反斜線是跳脫）掃一遍：值以 `\` 結尾（如 `a\`）時，MySQL 詞法會看到未關閉的字串而拒絕，使用者看到「條件不是唯讀查詢」。方向是安全的，但那張儲存格無法用「篩選等於此值」。替代做法是 PostgreSQL 含反斜線的值改寫成 `E'…\\…'`（兩邊詞法都認得、與 `standard_conforming_strings` 無關），這會偏離 R29 的決定，留待 Miyago 拍板，本規格先照 R29。
+- PostgreSQL 的字面值含反斜線時寫成 `E'…'`（R29）：這樣 MySQL 詞法（反斜線是跳脫）與 PostgreSQL 詞法對字串邊界的看法一致，不會因值以 `\` 結尾而被誤拒；`E` 前面必須是非識別字字元，否則 `sqlparse` 不把它當跳脫字串（`lex.go` 的 `E` 判斷）。
 - PostgreSQL 的 `Structure` 只認 `relkind IN ('r','p')`，檢視會得到「找不到資料表」：內容頁照 R14 走「取結構失敗」路徑（不加 `ORDER BY`、提示順序不穩定）；MySQL 的檢視欄位 `column_key` 為空，同樣沒有主鍵。PostgreSQL 與 MySQL 的複合主鍵每個欄位都標 `PRI`，R13 依欄位順序而非主鍵索引順序排。
 - MySQL 的 `NO_BACKSLASH_ESCAPES` 與 PostgreSQL 的 `standard_conforming_strings=off` 會讓 R29 的字面值跳脫與伺服器不一致；不偵測。
 - MySQL 連線池連線沒有 `USE` 狀態，`COUNT` 的表名必須帶 `curDB` 限定（ADR-1）。
@@ -193,6 +197,8 @@ func AndCond(old, new string) (string, error)       // R30
 
 `CountRows` 取 `s.ref.Load()` 的 `poolRef` 快照（不取 `s.mu`），外層 `context.WithTimeout(ctx, 10s)`，用 `ref.db.QueryRowContext`；MySQL 的表名以 `` `curDB`.`表` `` 限定（池連線沒有 `USE` 狀態），PostgreSQL 用 `QuoteTable`。同一個 `WHERE`。結果帶 `cid`，編號不符丟棄；沒回來前顯示 `N/?`，逾時或失敗就一直是 `?`，不重試。逾時後 driver 會關掉該池連線，伺服器端的查詢可能繼續跑到結束（見 Risks）。篩選條件沒變時翻頁與排序不重算。
 
+MySQL 的池連線沒有 `USE` 狀態，單靠表名限定擋不住使用者條件裡子查詢的未限定表名，所以 MySQL 版從池取專用 `db.Conn`、先 `USE <curDB>` 再 `COUNT`，用完在 `Raw` 回 `driver.ErrBadConn` 丟掉，避免池裡留下被改過預設資料庫的連線。總數只在頁查詢成功後才換 `cid` 重算（R9、R25）。
+
 ### ADR-2: 一頁用 `LIMIT pageSize+1 OFFSET`，`Exec` 的 limit 也傳 `pageSize+1`
 
 `readRows` 只在列數超過 limit 才標 `Truncated`，所以 `LIMIT 1001` 配 `limit=1001` 時整頁永遠不被標截斷：MySQL 不會走 `Exec` 內的 `recoverConn()`（不會誤重置 session），也不顯示「只顯示前 N 筆」。PostgreSQL 的 `runCursor` 會 `FETCH limit+1`，同樣不受影響。第 1001 筆只用來設 `hasNext`，畫面截成前 1000 筆。`startID` 需新增 `limit` 參數（既有呼叫點傳 `rowLimit`）。
@@ -213,6 +219,8 @@ func AndCond(old, new string) (string, error)       // R30
 
 條件由 `EqualCond(d, 欄, 值)` 產生：NULL -> `` `欄` IS NULL ``；否則 `` `欄` = '值' ``（MySQL：反引號、`'`->`''`、`\`->`\\`；PostgreSQL：雙引號、`'`->`''`）。數字也當字串字面值（兩個方言都會依欄型別轉換）。已有條件時用 `AndCond`：`舊 AND 新`，舊條件含 `OR`／`||`／`XOR` 就加括號；舊條件含註解記號則拒絕（`-- ` 之後的 `AND 新` 會被註解吃掉，等於默默忽略新條件）。
 
+PostgreSQL 值含反斜線時寫成 `E'…'`（`\`->`\\`、`'`->`''`）：標準字串不處理反斜線，但 `IsReadOnly` 同時用 MySQL 詞法掃描，值以 `\` 結尾會被當成未關閉字串而誤拒；`E` 字串兩種詞法都認得，也與 `standard_conforming_strings` 無關（審查紀錄 A3）。
+
 ### ADR-7: 安全規則：組句、換行加括號、整句過 `IsReadOnly`
 
 `previewTable` 現在直接呼叫 `start()`，跳過 `execute()` 的正式庫確認；原因是整句是程式寫的，沒有使用者輸入。篩選讓使用者輸入進入這條 SQL，所以：
@@ -223,6 +231,8 @@ func AndCond(old, new string) (string, error)       // R30
 4. 檢查放在 `db.PageSQL`／`db.CountRows` 內，`ui` 沒有繞過的路徑；v0.2 的 `gate()` 上線後，頁查詢仍要走它（唯讀連線、正式庫），本規格的檢查是額外一層，不取代。
 
 保證的是「唯讀」，不是「只讀本表」：`UNION`、子查詢、`pg_sleep()`／`nextval()` 這類有副作用的函式 `IsReadOnly` 不判，與使用者在編輯區執行 `SELECT` 同等級（見 Risks）。誤判方向是安全的：條件含未加引號的 `REPLACE(`、`SET`、`LOAD`、`DO` 等記號會被拒絕，使用者可改以引號包識別字。
+
+審查後補充：（a）`\r` 一律轉 `\n`，同時以獨立 fix commit 讓 PostgreSQL 詞法與伺服器一致（`\r` 結束行註解、`/*!` 與 `/*+` 只是一般註解、區塊註解可巢狀）；MySQL 詞法維持只認 `\n`，否則 `SELECT 1 -- \r' \n INTO OUTFILE '/tmp/x' -- '` 會從檢查中漏掉。（b）條件含 `/*` 兩種方言一律拒絕（R44），不依賴兩個詞法對區塊註解的看法一致。（c）PostgreSQL 的 `Exec` 用 `ExecContext` 且不帶參數時走 simple protocol，`DECLARE` 後面的多語句會真的執行（`exec.go` 的 `DECLARE dbee_cur … CURSOR FOR`），所以必須由 `IsReadOnly` 擋下，不能指望驅動拒絕多語句。
 
 ### ADR-8: 三個編號：`id`、`qid`、`cid`
 
@@ -240,11 +250,33 @@ dbee-v0.2 R68 讓畫面列數上限可由 `settings.json` 的 `row_limit` 調整
 
 `ui` 有 `quoteIdent`／`quoteTable`，`db` 只有 MySQL 版的 `quoteIdent`，且 `COUNT` 需要 `curDB` 快照，只有 `db` 拿得到。為了「所有送出的語句都過同一個檢查」，組句與檢查都放 `db`，`ui` 只傳欄位、頁碼與條件文字。`ui` 既有的引號函式因編輯區範本還在用而保留（重複的是 5 行，抽共用的收益不值得動既有測試）。
 
+## 審查紀錄與處置
+
+2026-12-01 主 session 與 plan-critic 審過本規格；以下以審查結論為準。
+
+| 編號 | 審查意見 | 處置 |
+|------|----------|------|
+| A1 | 內容頁自動查詢都不寫歷史 | R36、ADR-9；刻意改掉現行預覽會寫歷史的行為 |
+| A2 | 只有 PG 詞法把 `\r` 當行註解結束；MySQL 若也在 `\r` 結束，`SELECT 1 -- \r' \n INTO OUTFILE '/tmp/x' -- '` 會漏檢 | R34：`\r` 一律轉 `\n`、NUL 拒絕；MySQL 詞法不改；測試涵蓋該反例 |
+| A3 | PG 字面值含反斜線改寫成 `E'…'` | R29、ADR-6、Rabbit Holes、TESTS R29；加 `E` 前為非識別字字元的測試 |
+| A4 | 不為副作用函式加唯讀交易 | Non-goals、Risks |
+| A5 | pgx 無參數 `ExecContext` 走 simple protocol，多語句會執行 | ADR-7（c）；整合測試斷言 `Exec` 計數為 0 且另一張表 `other` 還在 |
+| A6 | 三組序號、`OR`／`\|\|`／`XOR`、註解記號拒絕合併、Esc 先取消查詢、結構回來遇執行中不補救、PG 檢視走「沒有主鍵」 | 照收，見 R30、R21、R41、R14、ADR-8 |
+| A7 | 條件含 `/*` 一律拒絕；獨立 fix commit 讓 PG 詞法與伺服器一致 | R44；T0（`fix(sqlparse): PG 註解詞法與伺服器一致`） |
+| B1 | `CountRows` 接線、`countMsg`、`cid`、`req`、R9、R11 移到 T4 | TASKS T4；T7 只留頁碼顯示、翻頁、排序；各任務完成列只依賴自己與前置任務 |
+| B2 | 「看結構」後按 `d` 的三種結構狀態 | R42、TESTS R42 |
+| B3 | `pkKnown` 為 false 時套用、翻頁、排序不動作 | R43、TESTS R43 |
+| B4 | 「沒有主鍵」提示會被 `startID`、`execDone` 的狀態蓋掉 | R14 明寫附加在每次頁查詢完成後 |
+| B5 | MySQL `COUNT` 用專用連線與 `USE`，用完丟棄 | R10、ADR-1 |
+| B6 | 整合測試自建表、不用 seed | TESTS 驗證方式、TASKS T2、T3 |
+| B7 | `Truncated == false` 斷言、頁查詢成功後才換 `cid`、`countSess` 記錄 SQL 與 limit 列入 T5、R41 移到 R40 後、TESTS R17 改 (s) | R5、R25、T5、R 編號順序、TESTS R17 |
+
+
 ## Risks
 
 - **深頁慢**：`OFFSET` 在大表尾端要掃過前面所有列；`ORDER BY` 非索引欄時每頁都要排序。已知取捨，keyset 分頁列為 Non-goals。
 - **`COUNT(*)` 逾時後伺服器仍在跑**：10 秒逾時關掉的是池連線，MySQL／PostgreSQL 可能繼續執行到結束。大表上反覆套用篩選會堆積；本規格不補（需要 `MAX_EXECUTION_TIME` 或 `statement_timeout`，會動到檢查過的 SQL 形狀）。
-- **`IsReadOnly` 的邊界**：不擋有副作用的函式（`nextval`、`pg_sleep`、MySQL `GET_LOCK`）；PostgreSQL 的 `runCursor` 不設唯讀交易（為了 `nextval`、`FOR UPDATE` 能照常執行的既有設計），所以 `nextval()` 放在條件裡會真的遞增序列。是否為內容頁額外加唯讀交易，需要 Miyago 決定（見回報）。
+- **`IsReadOnly` 的邊界**：不擋有副作用的函式（`nextval`、`pg_sleep`、MySQL `GET_LOCK`），PostgreSQL 的 `runCursor` 也不設唯讀交易，所以 `nextval()` 放在條件裡會真的遞增序列。已決定不處理（A4，列入 Non-goals）。PostgreSQL 的多語句不會被驅動拒絕（A5），整條安全性靠 `IsReadOnly` 與 R32、R34、R44。
 - **`sqlparse` 與伺服器詞法的其他差異**：R34 只補了 `\r`；其他控制字元（`\f`、`\v`、Unicode 換行）若有差異同樣是洞，由 T2 的測試以 `-- ` 加各種控制字元窮舉。
 - **對 `Session` 介面加方法**：`countSess` 要補 `CountRows`，`go vet ./...` 會抓到。
 - **`execDone` 改比對 `qid`**：dbee-structure 的測試用 `tv.id` 構造 `previewID`，T4 要隨之改（列在 T5 名單）。
