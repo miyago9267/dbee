@@ -223,7 +223,7 @@ dbee 的賣點是「不分模式」和「滑鼠友善」：打字就是打字，
 - **R65**: While 匯出中, the system shall 在結果區下框與分頁標籤顯示列數與大小（每 250ms 更新，進度由原子計數器提供，不阻塞串流）；When 按 Esc、工具列取消或點下框 `[ 取消 ]`, the system shall 中止匯出並在 server 端取消查詢。
 - **R66**: 路徑 shall 只展開開頭的 `~/`；相對路徑以啟動目錄為準；目錄不存在時報錯，不自動建立。
 - **R67**: CSV、JSON 格式 shall 與複製全部（v0.1 R30）相同：NULL 在 CSV 是空字串，在 JSON 是 null。
-- **R68**: 畫面列數上限 shall 讀 `settings.json` 的 `row_limit`（預設 1000，範圍 1-100000，不合法時用預設並在狀態列提示）；PostgreSQL cursor 的 FETCH 筆數與「只顯示前 N 筆」都跟著它。
+- **R68**: 畫面列數上限 shall 讀 `settings.json` 的 `row_limit`（預設 1000，範圍 1-100000，不合法時用預設並在狀態列提示）；PostgreSQL cursor 的 FETCH 筆數與「只顯示前 N 筆」都跟著它。　內容頁（`dbee-content-filter`）的頁大小沿用此上限：每頁筆數等於 `row_limit`（預設 1000），第 N 頁 SQL 帶 `LIMIT row_limit+1`，理由見該規格 ADR-10。
 
 ### 外部編輯器
 
@@ -244,13 +244,13 @@ dbee 的賣點是「不分模式」和「滑鼠友善」：打字就是打字，
 - **R80**: When 載入 schema, the system shall 在目前資料庫底下分節列出資料表、檢視、具體化檢視（只有 PostgreSQL）、函式、預存程序；節標題寫成 `- 檢視 (3)`，空的節不顯示；只有資料表時也顯示節標題。
 - **R81**: The system shall 預設展開資料表、檢視、具體化檢視，收合函式與預存程序；收合狀態存在分頁裡，跨 schema 重載保留，不寫檔。
 - **R82**: When 單擊節標題，或游標在節標題上按 Enter, the system shall 切換展開；雙擊的第二下不再切換；收合節裡的物件不進 `a.tree`，鍵盤游標停不到看不見的項目。
-- **R83**: The system shall 讓檢視與具體化檢視的行為和資料表相同：單擊展開欄位，雙擊或 Enter 先開結構頁（`docs/specs/dbee-structure/` 之後；預覽改在內容頁，第一次切到才跑 `SELECT * FROM <名> LIMIT 100`）。
+- **R83**: The system shall 讓檢視與具體化檢視的行為和資料表相同：單擊展開欄位，雙擊或 Enter 先開結構頁（`docs/specs/dbee-structure/` 之後；預覽改在內容頁，第一次切到才跑 `SELECT * FROM <名> LIMIT 100`）。　〔`dbee-content-filter` 之後：Enter、雙擊改進內容頁，結構頁用 `s` 或右鍵「看結構」。〕
 - **R84**: The system shall 把函式與預存程序顯示成 `名稱(參數)`（PostgreSQL 用 identity arguments 區分多載，MySQL 只有名稱）；單擊只選取，雙擊或 Enter 開定義視窗。
 - **R85**: While 焦點在資料庫窗格, when 在檢視、具體化檢視、函式、程序上按 `d`, the system shall 開定義視窗；When 按 `c`, the system shall 複製游標所在物件（含資料表）的名稱；在其他列上這兩個鍵不動作。連線窗格的可列印鍵一律是過濾（R14）。
 - **R86**: The system shall 讓定義視窗先顯示「載入中…」再非同步填入，沿用儲存格視窗的捲動、滾輪、Enter 關閉與點外面關閉；內框最後一行放 `[ 複製 c ]`、`[ 插入編輯區 i ]`，插入走 `insertHistory`、聚焦編輯區、不執行。
 - **R87**: If 取定義失敗或沒有權限（MySQL `SHOW CREATE` 的定義欄是 NULL）, then the system shall 在視窗顯示已遮蔽的錯誤（R101）或「沒有權限看定義」，不影響使用者的 session 與交易。
 - **R88**: The system shall 用連線池的另一條連線取定義（不用 session 的固定連線、不拿 `s.mu`），所以查詢執行中也能看；逾時 10 秒；識別字由 db 套件依方言加引號（MySQL 的 `SHOW CREATE` 用 `` `db`.`name` ``，PostgreSQL 以 nspname、relname 綁參數查，不拼字串）；視窗已關、換了物件或 session 已換時丟掉回應。
-- **R89**: The system shall 提供右鍵選單：檢視與具體化檢視有預覽前 100 筆（開內容頁）、看結構、看定義、複製名稱、在編輯區插入 SELECT 範本、重新載入 schema；函式與程序有看定義、複製名稱、重新載入 schema；節標題比照資料庫列，只聚焦、不彈選單。
+- **R89**: The system shall 提供右鍵選單：檢視與具體化檢視有預覽前 100 筆（開內容頁）、看結構、看定義、複製名稱、在編輯區插入 SELECT 範本、重新載入 schema；函式與程序有看定義、複製名稱、重新載入 schema；節標題比照資料庫列，只聚焦、不彈選單。　〔`dbee-content-filter` 之後：「預覽前 100 筆」改名「開啟內容」，內容頁為分頁。〕
 - **R90**: The system shall 讓 PostgreSQL 的關聯、欄位、函式改從 `pg_catalog` 取得，排除 `pg_catalog`、`information_schema`、`pg_*` 開頭的 schema、子分割區與 extension 擁有的函式；`server_version_num` 小於 110000 時不列函式並提示；具體化檢視的欄位能展開與補全；`Schema.Tables` 維持「所有有欄位的關聯」，種類另存。
 - **R91**: When 成功執行的語句全部是 DML（INSERT、UPDATE、DELETE、REPLACE、MERGE）或 BEGIN、START、SET、SAVEPOINT, the system shall 不重載 schema；其他寫入（含使用者自己下的 COMMIT、ROLLBACK，以及 CALL、DO 與判斷不出來的）照舊重載；預覽的 COMMIT／ROLLBACK 與就地編輯的套用不重載。
 - **R92**: The system shall 讓資料庫窗格只繪製可見範圍內的列。
@@ -596,7 +596,7 @@ func (s Stmt) Param(d Dialect) (sql string, args []any)  // 實際送出與寫�
 
 - 選項：(a) 所有分頁共用一條 session；(b) 每個分頁一條；(c) 同連線的分頁共用一條。
 - 決策：(b)。(a)(c) 會讓一個分頁的預覽交易或使用者自己的 BEGIN 把別的分頁語句吞進同一個交易，查詢也得全域排隊。代價是正式庫最多多出 8 條連線。
-- 存放：`App` 以值嵌入目前分頁，欄位名不改（含 `active`），既有測試的 `a.sess`、`a.res`、`a.ed`、`a.treeList` 照樣編譯（見 Architecture）。`docs/specs/dbee-structure/` 新增的結果區分頁狀態（`tableView`）與資料庫收合狀態（`treeCollapsed`）一併歸分頁，T1 抽出時要帶走。
+- 存放：`App` 以值嵌入目前分頁，欄位名不改（含 `active`），既有測試的 `a.sess`、`a.res`、`a.ed`、`a.treeList` 照樣編譯（見 Architecture）。`docs/specs/dbee-structure/` 新增的結果區分頁狀態（`tableView`）與資料庫收合狀態（`treeCollapsed`）一併歸分頁，T1 抽出時要帶走。`docs/specs/dbee-content-filter/` 再加入篩選文字、頁碼、排序狀態、總筆數與計數狀態（`tableView` 內），T1 抽出時同樣要帶走。
 - 裁決：物件樹稿說補全目錄「所有分頁共用」，寫入預覽稿說各分頁獨立。每個分頁可以連不同連線或資料庫，所以 `cat` 歸分頁；預先建索引在各自的 `set()` 做。
 - 裁決：節收合跟著資料庫樹歸分頁；取定義的序號 `defSeq` 跟著 overlay 歸全域，回應另外比對分頁 id 與 session；外部編輯器的開啟記錄 `extEdit` 歸全域（同時只會有一個），記下分頁 id；連線過濾與群組收合歸全域。
 - 裁決（寫入預覽稿未決 5）：新分頁切到來源分頁目前的資料庫。從同一條連線開新分頁，多半是想接著在同一個庫查；SET、search_path、交易不沿用。

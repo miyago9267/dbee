@@ -42,7 +42,7 @@ T1 必須最先做：它把 `App` 拆成分頁結構，之後所有 ui 任務都
   - 依賴：無。平行：T2、T3、T4。
   - 先寫的測試：第一個分頁的 id 是零值 0，既有測試送的不帶 `tabID` 的訊息照常送到它；`tabID` 對不到任何分頁的 `execDoneMsg`、`connectedMsg`、`schemaMsg` 被丟掉，隨訊息回來的 session 被 Close；寫背景分頁後，舊的 model 副本內容不變（`slices.Clone` 寫時複製）。
   - 完成：既有測試一行都不改就全綠；所有非同步訊息都帶 `tabID`。對應 R4、R59（骨架）。
-  - 補充（依 `dbee-structure`）：抽出分頁結構時，結果區分頁狀態（`tableView`，含開表編號與結構快取）與資料庫收合狀態（`treeCollapsed`）要一起歸分頁；`structMsg` 與帶 `previewID` 的 `execDoneMsg` 也要帶 `tabID`。
+  - 補充（依 `dbee-structure`）：抽出分頁結構時，結果區分頁狀態（`tableView`，含開表編號與結構快取）與資料庫收合狀態（`treeCollapsed`）要一起歸分頁；`structMsg` 與帶 `previewID` 的 `execDoneMsg` 也要帶 `tabID`。　另依 `dbee-content-filter`：`tableView` 還帶篩選文字（輸入列文字與已套用條件）、頁碼、排序欄與方向、總筆數與計數狀態、主鍵欄清單，`countMsg` 也要帶 `tabID`，一併歸分頁。
   - 補充（R83、R89）：R83 在 `dbee-structure` 之後，檢視與具體化檢視的 Enter 與雙擊先開結構頁（單擊仍展開欄位）；R89 的檢視右鍵選單比照資料表，加「看結構」，「預覽前 100 筆」開內容頁。
 - [ ] **T2 `sqlparse.ReadOnlyOK`**
   - 檔案：`sqlparse/sqlparse.go`、`sqlparse/lex.go`（既有檔，新增 `tokens()`），與測試。
@@ -74,7 +74,7 @@ T1 必須最先做：它把 `App` 拆成分頁結構，之後所有 ui 任務都
 - [ ] **T7 執行閘門骨架、唯讀 UI、`row_limit`**
   - 檔案：`ui/app.go`（`execute()`／`start()` 改成 `gate()`；拿掉三處 `Sanitize` 呼叫）、`view.go`、`toolbar.go`、`overlay.go`、`menu.go`、`uistate.go`，以及 `history/history.go`（R106、R107）。
   - 依賴：T1、T2、T3、T6。平行：db 線、sqlparse 線。
-  - 先寫的測試：入口（Ctrl+R、F5、工具列、選單執行選取範圍、資料表預覽、確認後執行）× 連線（一般、正式、唯讀、正式加唯讀）的矩陣，斷言送出順序（正式庫的非唯讀語句一定在確認 y 之後）、確認次數、唯讀不送出也不寫歷史；`start()` 只被 `gate()` 呼叫（掃描呼叫點的測試）；標記與工具列 64 欄門檻；`row_limit=100` 時狀態列「只顯示前 100 筆」。
+  - 先寫的測試：入口（Ctrl+R、F5、工具列、選單執行選取範圍、資料表預覽、確認後執行）× 連線（一般、正式、唯讀、正式加唯讀）的矩陣，斷言送出順序（正式庫的非唯讀語句一定在確認 y 之後）、確認次數、唯讀不送出也不寫歷史；`start()` 只被 `gate()` 呼叫（掃描呼叫點的測試）；標記與工具列 64 欄門檻；`row_limit=100` 時狀態列「只顯示前 100 筆」。　另依 `dbee-content-filter`：內容頁的頁查詢與 `COUNT` 也要過 `gate()`（頁查詢）與唯讀連線檢查，矩陣加一列「內容頁翻頁與篩選」。
   - 安全審查補的測試：矩陣加一格，切換資料庫或載入 schema 未完成時 Ctrl+R 不開確認、不送語句；確認視窗的鍵盤 y 在開啟 400ms 內無效，被忽略的 y 讓 400ms 重新起算（既有測試若立刻送 y，改用注入時間）；掃描測試確認 ui 不再呼叫 `db.Sanitize`；跑 `CREATE USER … IDENTIFIED BY 'x-mark'` 後 `history.jsonl` grep 不到 `x-mark`，只有標記，`SELECT 1` 照常記（R106）；state 目錄預先建成 0755 時啟動後是 0700，新建時也是 0700（R107）。
   - 完成：R11、R25、R26（第 1、3、4、5、8 關，第 1 關含切庫與載入 schema）、R27（確認部分，含鍵盤 y 的 400ms）、R31（確認視窗的 400ms 規則）、R68、R101（UI 不再呼叫 `Sanitize`）、R106、R107。
 - [ ] **T8 連線分組與打字過濾**

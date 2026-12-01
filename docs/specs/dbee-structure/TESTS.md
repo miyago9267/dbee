@@ -23,14 +23,14 @@ created: 2026-12-01
 | R1 | (a)+(b) | When 開表後, the View shall 在結果框上框含 `[ 內容 d ]` 與 `[ 結構 s ]`，目前頁帶反白樣式 | [x] |
 | R2 | (a) | When 編輯區執行、歷史執行、`previewID` 不符的結果、連線或切庫成功後, `a.tv` shall 為 nil 且上框回到 `3 結果` | [x] |
 | R3 | (a) | When 結果區寬度小於含提示的標籤寬度, the View shall 顯示不含按鍵的標籤且目前頁仍反白 | [x] |
-| R4 | (a)+(b) | When Enter 或雙擊資料表, `a.tv.page` shall 是結構、`a.running` shall 為 false、編輯區不變、雙擊第二下 `expanded` 不變 | [x] |
-| R5 | (a) | When 選單選「預覽前 100 筆」, `a.tv.page` shall 是內容且 `previewTable` 被呼叫一次 | [x] |
+| R4 | (a)+(b) | 〔已被 `dbee-content-filter` R1 取代：Enter、雙擊進內容頁〕 When Enter 或雙擊資料表, `a.tv.page` shall 是結構、`a.running` shall 為 false、編輯區不變、雙擊第二下 `expanded` 不變 | [x] |
+| R5 | (a) | 〔已被 `dbee-content-filter` R2 取代：改名「開啟內容」〕 When 選單選「預覽前 100 筆」, `a.tv.page` shall 是內容且 `previewTable` 被呼叫一次 | [x] |
 | R6 | (a) | When 資料表選單開啟, shall 含「看結構」排在「預覽前 100 筆」之後；選了 shall 開結構頁 | [x] |
 | R7 | (a) | When 單擊資料表列, `a.tv` shall 不變、`expanded` 切換 | [x] |
 | R8 | (a) | When 單擊分頁列標籤, `a.tv.page` shall 切換、`a.focus` shall 是結果區；單擊目前頁不重抓 | [x] |
 | R9 | (a) | While 結果區有焦點且有分頁列, 按 s shall 切到結構、按 d shall 切到內容 | [x] |
 | R10 | (a) | While 沒有分頁列, 按 s、d shall 不改變任何狀態 | [x] |
-| R11 | (a) | When 首次切到內容頁, shall 呼叫一次 `start`（`SELECT * FROM <表> LIMIT 100`）；正式庫閘門與 `rowLimit` 沿用；While running, shall 維持原頁、`contentLoaded` 為 false、status 含「查詢執行中」 | [x] |
+| R11 | (a) | 〔`LIMIT 100` 已被 `dbee-content-filter` R4 取代，預覽不再寫歷史〕 When 首次切到內容頁, shall 呼叫一次 `start`（`SELECT * FROM <表> LIMIT 100`）；正式庫閘門與 `rowLimit` 沿用；While running, shall 維持原頁、`contentLoaded` 為 false、status 含「查詢執行中」 | [x] |
 | R12 | (a) | When 切到結構頁兩次, `Structure` shall 只被呼叫一次；切回內容頁 `start` 不重跑；再次 Enter 同表 shall 重呼叫 `Structure` | [x] |
 | R13 | (a) | While 內容頁預覽未完成, View shall 含「載入中…」；`previewID` 與 `tv.id` 相符才標記 `contentLoaded` | [x] |
 | R14 | (a) | The 結構頁 View shall 依序含 `欄位 (n)`、`索引 (n)`、`外鍵 (n)` 標題；n 為 0 的段含「（無）」且無表頭 | [x] |

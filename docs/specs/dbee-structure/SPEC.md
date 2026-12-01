@@ -35,14 +35,14 @@ Miyago 的要求是：打開的資料庫要能收納，而且開表預設像 Seq
 - **R1**: While 結果區的內容來自一次開表, the system shall 在結果區上框顯示 `[ 內容 ] [ 結構 ]` 兩個標籤，目前頁反白，標籤標出按鍵 `[ 內容 d ] [ 結構 s ]`。
 - **R2**: When 編輯區執行、歷史執行、工具列執行或任何不屬於目前開表的結果出現（`execDone`）、或連線與切換資料庫成功, the system shall 清除開表狀態，分頁列消失，結果區回到一般畫面與一般標題。
 - **R3**: If 結果區寬度放不下含按鍵提示的標籤, then the system shall 拿掉按鍵提示（`[ 內容 ] [ 結構 ]`）；連不去掉提示的標籤都放不下時，shall 優先保留目前頁的標籤。
-- **R4**: When 左欄資料表列按 Enter 或雙擊, the system shall 開表並顯示「結構」頁，不跑預覽查詢；雙擊的第二下 shall 不再切換展開（沿用 mouse R8）。
-- **R5**: When 右鍵選單選「預覽前 100 筆」, the system shall 開表並直接顯示「內容」頁，走既有預覽路徑（R11）。
+- **R4**: When 左欄資料表列按 Enter 或雙擊, the system shall 開表並顯示「結構」頁，不跑預覽查詢；雙擊的第二下 shall 不再切換展開（沿用 mouse R8）。 〔已被 `dbee-content-filter` 取代：Enter、雙擊、右鍵開表預設進內容頁〕
+- **R5**: When 右鍵選單選「預覽前 100 筆」, the system shall 開表並直接顯示「內容」頁，走既有預覽路徑（R11）。 〔已被 `dbee-content-filter` R2 取代：選單項目改名「開啟內容」，內容頁改為分頁〕
 - **R6**: The system shall 在資料表右鍵選單新增「看結構」，位置在「預覽前 100 筆」之後；選了就開表並顯示「結構」頁。
 - **R7**: When 單擊資料表列, the system shall 維持現狀：只切換展開或收合欄位，不開表（mouse R7）。
 - **R8**: When 單擊分頁列的標籤, the system shall 切到該頁並聚焦結果區；單擊目前頁的標籤不重抓、不重跑。
 - **R9**: While 結果區有焦點且分頁列存在, when 按 s, the system shall 切到結構頁；when 按 d, the system shall 切到內容頁。
 - **R10**: While 沒有分頁列, when 結果區有焦點按 s 或 d, the system shall 不動作（不吞掉也不改變其他狀態；現有結果區沒有綁這兩個鍵）。
-- **R11**: When 內容頁第一次被切到（含 R5）, the system shall 透過 `previewTable()` 執行 `SELECT * FROM <表> LIMIT 100`，正式庫閘門、`rowLimit` 與歷史記錄照舊；While 已有查詢執行中, the system shall 維持原頁並顯示「查詢執行中，Esc 可取消」，不標記為已載入。
+- **R11**: When 內容頁第一次被切到（含 R5）, the system shall 透過 `previewTable()` 執行 `SELECT * FROM <表> LIMIT 100`，正式庫閘門、`rowLimit` 與歷史記錄照舊；While 已有查詢執行中, the system shall 維持原頁並顯示「查詢執行中，Esc 可取消」，不標記為已載入。 〔`LIMIT 100` 已被 `dbee-content-filter` R4 取代：改為每頁 `pageSize`，預覽不再寫歷史〕
 - **R12**: When 結構頁第一次被切到（含 R4、R6）, the system shall 抓取結構；同一次開表內切回已載入的頁 shall 用快取、不重抓、不重跑；重新開表（含再次 Enter 同一張表）shall 重抓並重跑。
 - **R13**: While 內容頁尚未載入完成, the system shall 在結果區顯示「載入中…」；預覽結果回來時，只在開表編號仍相符才當成內容頁（否則 R2）。
 
@@ -90,7 +90,7 @@ Miyago 的要求是：打開的資料庫要能收納，而且開表預設像 Seq
 
 | 舊條目 | 變化 | 原因 |
 |--------|------|------|
-| mouse R8、v0.1 左欄 Enter（資料表） | Enter／雙擊先開結構頁，不再直接預覽；預覽改走右鍵選單或結構頁切到內容頁 | R4、R5、R12 |
+| mouse R8、v0.1 左欄 Enter（資料表） | Enter／雙擊先開結構頁，不再直接預覽；預覽改走右鍵選單或結構頁切到內容頁 | R4、R5、R12（已被 `dbee-content-filter` 取代：Enter、雙擊改進內容頁） |
 | mouse R6、v0.1 Enter（資料庫） | 只有「使用中」的庫改為切換收合；非使用中不變 | R33、R35 |
 | mouse R27 | 資料表選單多「看結構」，「預覽前 100 筆」改開內容頁 | R5、R6 |
 | mouse R11 | 使用中資料庫列的多擊第二下仍忽略（原因由「不重複切換庫」變成「不重複切換收合」） | R38 |
