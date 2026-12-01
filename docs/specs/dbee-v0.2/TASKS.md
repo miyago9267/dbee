@@ -14,6 +14,7 @@ created: 2026-12-01
 
 - [ ] Miyago 核准 SPEC.md，並回覆 SPEC「未決問題」1-5
 - [x] security-reviewer 審過 R6-R11、R20-R28、R30、R33、R44-R45、R101 與 ADR-4 至 ADR-8，發現與處置（採納、拒絕附理由、延後）逐條寫進 PROGRESS「安全審查」，沒有未處置的 P0-P2；這一項沒過，M1 不開工（已完成，2026-12-01，見 PROGRESS「安全審查」：無 P0，P0-P2 全部採納；M3 開工前的再審照舊保留，見 M3 段）
+- [ ] 前置：`docs/specs/dbee-structure/` 已實作並合併（表結構分頁與資料庫收合）；本規格從合併後的 HEAD 開工
 - [ ] `go test ./...`、`go vet ./...` 在起點（`6ddb5be` 或之後的 HEAD）是綠的，記下基準
 - [ ] 每步依 TDD：先寫下面列的失敗測試（對應 TESTS.md），再實作，最後重構
 
@@ -41,6 +42,8 @@ T1 必須最先做：它把 `App` 拆成分頁結構，之後所有 ui 任務都
   - 依賴：無。平行：T2、T3、T4。
   - 先寫的測試：第一個分頁的 id 是零值 0，既有測試送的不帶 `tabID` 的訊息照常送到它；`tabID` 對不到任何分頁的 `execDoneMsg`、`connectedMsg`、`schemaMsg` 被丟掉，隨訊息回來的 session 被 Close；寫背景分頁後，舊的 model 副本內容不變（`slices.Clone` 寫時複製）。
   - 完成：既有測試一行都不改就全綠；所有非同步訊息都帶 `tabID`。對應 R4、R59（骨架）。
+  - 補充（依 `dbee-structure`）：抽出分頁結構時，結果區分頁狀態（`tableView`，含開表編號與結構快取）與資料庫收合狀態（`treeCollapsed`）要一起歸分頁；`structMsg` 與帶 `previewID` 的 `execDoneMsg` 也要帶 `tabID`。
+  - 補充（R83、R89）：R83 在 `dbee-structure` 之後，檢視與具體化檢視的 Enter 與雙擊先開結構頁（單擊仍展開欄位）；R89 的檢視右鍵選單比照資料表，加「看結構」，「預覽前 100 筆」開內容頁。
 - [ ] **T2 `sqlparse.ReadOnlyOK`**
   - 檔案：`sqlparse/sqlparse.go`、`sqlparse/lex.go`（既有檔，新增 `tokens()`），與測試。
   - 依賴：無。平行：T1、T3、T4。
