@@ -158,19 +158,12 @@ func (a App) structLoaded(m structMsg) (tea.Model, tea.Cmd) {
 	t := *a.tv
 	t.stLoad = loadDone
 	waiting := t.content == loadBusy && !t.pkKnown
-	t.pkKnown, t.pk = true, nil
+	t.pkKnown, t.pk = true, pkOrder(m.st)
 	if m.err != nil {
 		t.err = "錯誤：" + m.err.Error()
 		a.setStatus("取得結構失敗："+m.err.Error(), true)
 	} else {
 		t.sv = newStructView(m.st)
-		if m.st != nil {
-			for _, c := range m.st.Columns {
-				if c.Key == "PRI" {
-					t.pk = append(t.pk, c.Name)
-				}
-			}
-		}
 		a.setStatus("已載入結構："+t.table, false)
 	}
 	a.tv = &t

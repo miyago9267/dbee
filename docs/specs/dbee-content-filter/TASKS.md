@@ -76,7 +76,7 @@ created: 2026-12-01
   - 檔案：新增 `internal/ui/input.go`（單行輸入元件：游標、Home／End、Backspace、Delete、Ctrl+U、貼上、寬字元）、`internal/ui/filter.go`（套用、清除、Tab 補全、合併條件）、`internal/ui/panes.go`（輸入列與頁碼幾何）、`internal/ui/hit.go`、`click.go`（`regResBar`、`regResPage`）、`internal/ui/view.go`（繪圖）、`internal/ui/menu.go`（右鍵項目）、`internal/ui/app.go`（`/` 與輸入列焦點的按鍵路由、Esc 順序）。
   - 先寫的測試：TESTS.md R18-R25、R27-R31、R33（ui 端不送出）、R37、R44（ui 端）。
   - 完成：R18-R25、R27-R31、R33、R37、R44（依賴 T4 的 `cid` 與 `req`）。
-- [ ] **T7 ui：分頁與資料庫端排序**
+- [x] **T7 ui：分頁與資料庫端排序**
   - 依賴：T4、T6（輸入列佔掉一列，結果區高度先定）。
   - 檔案：`internal/ui/structure.go`／新增 `internal/ui/paging.go`（`tvPage`、`tvSort`）、`click.go`（表頭單擊分流：開表內容頁走 `tvSort`、其他走 `resultView.sortBy`）、`view.go`（`◀ 第 N/總頁 ▶`）、`app.go`（`[`、`]`、`structLoaded` 後的主鍵取出、`countMsg`）。
   - 只做頁碼顯示、翻頁與排序；`CountRows` 接線與 `cid` 已在 T4。

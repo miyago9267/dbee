@@ -152,6 +152,10 @@ func (a App) dispatchPress(r region, m tea.MouseMsg, n int) (App, tea.Cmd, bool)
 	case regResTab:
 		a.setFocus(paneResult)
 		model, cmd = a.tvSwitch(tablePage(r.idx))
+	case regResPage:
+		a.setFocus(paneResult)
+		a.blurBar(false)
+		model, cmd = a.tvPage(2*r.idx - 1)
 	case regResBar:
 		a.setFocus(paneResult)
 		if r.idx == 1 {
@@ -176,6 +180,10 @@ func (a App) dispatchPress(r region, m tea.MouseMsg, n int) (App, tea.Cmd, bool)
 			return a, nil, false
 		}
 		row, col, head, ok := a.res.at(mo.X-r.r.x, mo.Y-r.r.y)
+		if ok && head && a.barOn() {
+			model, cmd = a.tvSort(col)
+			return model.(App), cmd, cmd != nil
+		}
 		if ok && head {
 			a.res.sortBy(col)
 		} else if ok {

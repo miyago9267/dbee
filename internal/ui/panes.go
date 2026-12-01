@@ -181,7 +181,8 @@ func (a App) resBox(r rect) []string {
 	}
 	return boxWith(func(st lipgloss.Style) string {
 		out, pos := st.Render("╭─"), 2
-		for _, t := range resTabs(r.w, a.tv.page) {
+		tabs := resTabs(r.w, a.tv.page)
+		for _, t := range tabs {
 			out += st.Render(strings.Repeat(" ", t.x-pos))
 			if t.idx == int(a.tv.page) {
 				out += reverse.Render(t.text)
@@ -190,6 +191,22 @@ func (a App) resBox(r rect) []string {
 			}
 			pos = t.x + t.w
 		}
-		return out + st.Render(" "+strings.Repeat("─", max(r.w-2-pos, 0))+"╮")
+		if !a.barOn() {
+			return out + st.Render(" "+strings.Repeat("─", max(r.w-2-pos, 0))+"╮")
+		}
+		label := pagerLabel(a.tv)
+		x, _, ok := pagerSpan(r.w, tabs, label)
+		if !ok {
+			return out + st.Render(" "+strings.Repeat("─", max(r.w-2-pos, 0))+"╮")
+		}
+		mid := strings.TrimSuffix(strings.TrimPrefix(label, "◀"), "▶")
+		left, right := "◀", "▶"
+		if a.tv.pageOf() == 1 {
+			left = dim.Render(left)
+		}
+		if !a.tv.hasNext {
+			right = dim.Render(right)
+		}
+		return out + st.Render(" "+strings.Repeat("─", x-pos-1)+" ") + left + st.Render(mid) + right + st.Render(" ─╮")
 	}, lines, r.w, r.h, a.focus == paneResult)
 }

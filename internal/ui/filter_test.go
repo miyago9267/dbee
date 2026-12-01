@@ -253,6 +253,7 @@ func TestBarClearButton(t *testing.T) {
 	a, cs := filterApp(t)
 	a = typeBar(t, send(t, a, key("/")), "id > 1")
 	a = send(t, a, key("enter"))
+	a = send(t, a, key("]"))
 	counts := len(cs.counts)
 	a = clickRegion(t, a, regResBar, 1)
 	if a.tv.where != "" || a.tv.bar != "" || a.tv.pageNo != 1 || len(a.res.rows) != 3 || len(cs.counts) != counts+1 {
@@ -328,6 +329,7 @@ func TestBusyBlocksFilterActions(t *testing.T) {
 	a, cs := filterApp(t)
 	a = typeBar(t, send(t, a, key("/")), "id > 1")
 	a = send(t, a, key("enter"))
+	a = send(t, a, key("]")) // 只有一頁，無作用
 	a = typeBar(t, send(t, a, key("/")), " AND 1=1")
 	bar := a.tv.bar
 	execs := cs.execs.Load()
@@ -342,7 +344,11 @@ func TestBusyBlocksFilterActions(t *testing.T) {
 	check("✗", clickRegion(t, a, regResBar, 1))
 	b := a
 	b.tv.barFocus = false
-	x, y := cellXY(t, b, 0, 1)
+	check("]", send(t, b, key("]")))
+	check("[", send(t, b, key("[")))
+	x, y := cellXY(t, b, -1, 1)
+	check("表頭", clickAt(t, b, x, y))
+	x, y = cellXY(t, b, 0, 1)
 	b = rclick(b, x, y)
 	check("右鍵篩選", pickItem(t, b, "篩選等於此值"))
 	b = rclick(a, x, y)

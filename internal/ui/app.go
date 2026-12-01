@@ -405,11 +405,15 @@ func (a App) key(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return a.tvSwitch(pageStruct)
 			case "d":
 				return a.tvSwitch(pageContent)
-			case "/":
-				if a.tv.page == pageContent {
+			case "/", "[", "]":
+				if a.tv.page != pageContent {
+					break
+				}
+				if s == "/" {
 					a.focusBar(-1)
 					return a, nil
 				}
+				return a.tvPage(map[string]int{"[": -1, "]": 1}[s])
 			}
 			if a.structShown() {
 				return a.structKey(s)
@@ -1034,6 +1038,13 @@ func (a App) execDone(m execDoneMsg) (tea.Model, tea.Cmd) {
 	if m.res != nil {
 		if m.res.IsQuery {
 			a.res.setTable(m.res)
+			if a.tv != nil && req != nil && m.err == nil && a.tv.sortDir != sortNone {
+				for i, c := range m.res.Columns {
+					if c == a.tv.sortCol {
+						a.res.sortCol, a.res.sortDir = i, a.tv.sortDir
+					}
+				}
+			}
 			parts = append(parts, fmt.Sprintf("%d 筆", len(m.res.Rows)))
 			if m.res.Truncated {
 				parts = append(parts, fmt.Sprintf("只顯示前 %d 筆", rowLimit))
